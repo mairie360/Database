@@ -675,7 +675,8 @@ Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
   nothing connects with them. Each has its own section at the end of `api_grants.sql`.
   `auth_api` only reaches accounts, sessions and second factors, column by column: it reads the
   credentials and state a sign-in checks, updates `users (password, first_connect, email)`,
-  inserts, rotates and revokes sessions, and has no privilege on a business table, on
+  inserts, rotates and revokes sessions, renames a passkey and acknowledges a stolen-session alert
+  (the two things its sign-in screens let an agent do on their account), and has no privilege on a business table, on
   `check_access()` nor on account management. `mairie360_api` holds the business domains and
   manages accounts, but never reads `users.password` (left out of its grant on `users` and on the
   three views that carry its columns: checking a password is the authentication API's business),
