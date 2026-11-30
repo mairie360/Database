@@ -276,9 +276,13 @@ BEGIN
     END LOOP;
 END;
 $$;
--- Users are never hard-deleted: archiving goes through UPDATE or v_users_active.
+-- Whether an account has a password yet (the administration shows it as invited until then):
+-- one boolean per account, through a view that never carries the hash.
+GRANT SELECT ON v_users_password_state TO mairie360_api;
+-- Users are never hard-deleted: an account is archived with an UPDATE. Not through the
+-- `INSTEAD OF DELETE` trigger of v_users_active: Postgres hands the whole row to such a trigger,
+-- so deleting from the view requires reading every column of it, the password hash included.
 GRANT INSERT, UPDATE ON users TO mairie360_api;
-GRANT DELETE ON v_users_active TO mairie360_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON user_preferences, user_notification_settings TO mairie360_api;
 
 -- Account security pages: an agent manages their own factors and passkeys, an administrator

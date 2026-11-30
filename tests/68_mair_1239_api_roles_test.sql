@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(46);
+SELECT plan(47);
 
 -- MAIR-1239: `mairie360_api` (the single business API) and `auth_api` (the authentication API),
 -- security/api_roles.sql and security/api_grants.sql. A role only reaches its own perimeter.
@@ -199,6 +199,7 @@ FROM unnest(ARRAY['users', 'v_users_active', 'v_users_archived', 'v_securable_us
 UNION ALL
 SELECT 'mairie360_api', 'SELECT', t, '*'
 FROM unnest(ARRAY[
+    'v_users_password_state',
     'user_preferences', 'user_notification_settings', 'user_totp', 'user_backup_codes', 'user_passkeys',
     'two_factor_policy', 'sessions', 'v_sessions', 'session_settings', 'session_security_alerts',
     'connection_logs', 'roles', 'user_roles', 'role_modules', 'services', 'groups', 'group_members',
@@ -247,7 +248,7 @@ SELECT 'mairie360_api', 'UPDATE', 'session_security_alerts', 'acknowledged_at'
 UNION ALL
 SELECT 'mairie360_api', 'DELETE', t, ''
 FROM unnest(ARRAY[
-    'v_users_active', 'user_preferences', 'user_notification_settings', 'user_totp', 'user_backup_codes',
+    'user_preferences', 'user_notification_settings', 'user_totp', 'user_backup_codes',
     'user_passkeys', 'roles', 'user_roles', 'role_modules', 'services', 'groups', 'group_members',
     'access_control',
     'projects', 'project_members', 'tasks', 'task_comments', 'task_assignees', 'project_task_statuses',
@@ -598,6 +599,19 @@ SELECT is(
     'mairie360_api cannot read a password hash: column, whole row, filter, views, RETURNING, copy'
 );
 
+-- Test: what it knows of a password is whether there is one
+SELECT is(
+    (SELECT string_agg(pg_temp.run_as('mairie360_api', q.sql), ' ' ORDER BY q.n)
+     FROM (VALUES (1, $$SELECT has_password FROM v_users_password_state WHERE id = 3001$$),
+                  (2, $$UPDATE v_users_password_state SET id = id WHERE id = 3001$$),
+                  (3, $$DELETE FROM v_users_password_state WHERE id = 3001$$)) AS q(n, sql))
+        || ' ' || (SELECT has_password::TEXT FROM v_users_password_state WHERE id = 3001)
+        || ' ' || (SELECT string_agg(a.attname, ',' ORDER BY a.attnum) FROM pg_attribute a
+                   WHERE a.attrelid = 'v_users_password_state'::regclass AND a.attnum > 0),
+    'ok 42501 42501 true id,has_password',
+    'mairie360_api reads whether an account has a password through a view that carries no hash, read-only'
+);
+
 -- Test: sessions are listed and revoked, never opened, rotated, extended nor deleted
 SELECT is(
     pg_temp.run_as('mairie360_api', $$SELECT id, user_id, created_at, revoked_at FROM v_sessions WHERE user_id = 3000$$)
@@ -636,12 +650,13 @@ SELECT is(
                   (4, $$INSERT INTO messages (conversation_id, owner_id, content) VALUES (3000, 3001, 'Hello')$$),
                   (5, $$UPDATE courses SET title = 'MAIR-1239 course, renamed' WHERE id = 3000$$),
                   (6, $$SELECT check_access(3001, 'groups', 'read', 3000), is_admin(3001)$$),
-                  (7, $$DELETE FROM v_users_active WHERE id = 3000$$)) AS q(n, sql)),
+                  (7, $$UPDATE users SET is_archived = TRUE, status = 'archived'
+                        WHERE id = 3000 AND is_archived = FALSE$$)) AS q(n, sql)),
     'ok ok ok ok ok ok ok',
     'mairie360_api serves the account, project, calendar, messaging and e-learning modules, and archives an account'
 );
 
--- Test: the archive went through the view, the row is still there
+-- Test: the row is still there
 SELECT is(
     (SELECT is_archived::TEXT FROM users WHERE id = 3000),
     'true',
@@ -651,7 +666,7 @@ SELECT is(
 -- Test: outside the perimeter of the business API
 SELECT is(
     (SELECT string_agg(pg_temp.run_as('mairie360_api', q.sql), ' ' ORDER BY q.n)
-     FROM (VALUES (1, $$DELETE FROM users WHERE id = 3000$$),
+     FROM (VALUES (1, $$DELETE FROM users WHERE id = 3001$$),
                   (2, $$SELECT * FROM users_audit_log$$),
                   (3, $$SELECT * FROM access_logs$$),
                   (4, $$INSERT INTO connection_logs (user_id) VALUES (3000)$$),
@@ -664,9 +679,12 @@ SELECT is(
                   (11, $$SELECT * FROM messaging_moderation_log$$),
                   (12, $$UPDATE message_reactions SET emoji = 'x'$$),
                   (13, $$DELETE FROM course_reminders$$),
-                  (14, $$DELETE FROM retention_policies$$)) AS q(n, sql)),
-    '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501',
-    'mairie360_api cannot hard-delete a user, touch the logs and audit trails, rewrite the task history, nor change the retention'
+                  (14, $$DELETE FROM retention_policies$$),
+                  -- The INSTEAD OF trigger of the view is handed the whole row, hash included.
+                  (15, $$DELETE FROM v_users_active WHERE id = 3001$$),
+                  (16, $$DELETE FROM v_users_archived WHERE id = 3000$$)) AS q(n, sql)),
+    '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501',
+    'mairie360_api cannot hard-delete a user (the views included), touch the logs and audit trails, rewrite the task history, nor change the retention'
 );
 
 SELECT * FROM finish();

@@ -19,6 +19,14 @@
         />
         <rollback/>
     </changeSet>
+    <changeSet id="rep-views-users-password-state" author="dev" runOnChange="true">
+        <sqlFile
+            path="users/v_users_password_state.sql"
+            relativeToChangelogFile="true"
+            splitStatements="false"
+        />
+        <rollback>DROP VIEW IF EXISTS v_users_password_state;</rollback>
+    </changeSet>
     <changeSet id="rep-views-sessions" author="dev" runOnChange="true">
         <sqlFile
             path="sessions/v_sessions.sql"
