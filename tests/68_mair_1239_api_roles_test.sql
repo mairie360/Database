@@ -22,13 +22,15 @@ END;
 $$ LANGUAGE plpgsql;
 
 -- Relations of `public` on which a role holds one of `p_table_privileges` on the table, or one of
--- `p_column_privileges` on any column.
+-- `p_column_privileges` on any column (the objects of an extension left out).
 CREATE FUNCTION pg_temp.reachable_by(p_role TEXT, p_table_privileges TEXT, p_column_privileges TEXT)
 RETURNS SETOF TEXT AS $$
     SELECT c.relname::TEXT
     FROM pg_class c
     WHERE c.relnamespace = 'public'::regnamespace
       AND c.relkind IN ('r', 'p', 'v')
+      -- pgTAP installs its own views in `public`, readable by everyone, in the test database only.
+      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')
       AND (has_table_privilege(p_role, c.oid, p_table_privileges)
            OR has_any_column_privilege(p_role, c.oid, p_column_privileges))
     ORDER BY 1;
@@ -170,8 +172,8 @@ SELECT results_eq(
 -- Test 15: no sequence but those of the tables it inserts into
 SELECT results_eq(
     $$SELECT c.relname::TEXT FROM pg_class c
-      WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'S'
-        AND has_sequence_privilege('auth_api', c.oid, 'USAGE')
+      WHERE c.relnamespace = 'public'::regnamespace
+        AND CASE WHEN c.relkind = 'S' THEN has_sequence_privilege('auth_api', c.oid, 'USAGE') ELSE FALSE END
       ORDER BY 1$$,
     $$SELECT s.relname::TEXT FROM pg_class s
       JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i')
