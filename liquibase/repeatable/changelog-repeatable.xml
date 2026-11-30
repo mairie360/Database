@@ -19,6 +19,14 @@
         />
         <rollback/>
     </changeSet>
+    <changeSet id="rep-views-users-password-state" author="dev" runOnChange="true">
+        <sqlFile
+            path="users/v_users_password_state.sql"
+            relativeToChangelogFile="true"
+            splitStatements="false"
+        />
+        <rollback>DROP VIEW IF EXISTS v_users_password_state;</rollback>
+    </changeSet>
     <changeSet id="rep-views-sessions" author="dev" runOnChange="true">
         <sqlFile
             path="sessions/v_sessions.sql"
@@ -248,6 +256,17 @@
             splitStatements="false"
         />
         <rollback/>
+    </changeSet>
+    <changeSet id="rep-triggers-sessions-keep-revocation" author="dev" runOnChange="true">
+        <sqlFile
+            path="sessions/fn_keep_session_revocation.sql"
+            relativeToChangelogFile="true"
+            splitStatements="false"
+        />
+        <rollback>
+            DROP TRIGGER IF EXISTS tr_00_keep_session_revocation ON sessions;
+            DROP FUNCTION IF EXISTS fn_keep_session_revocation();
+        </rollback>
     </changeSet>
     <changeSet id="rep-functions-sessions-security" author="dev" runOnChange="true">
         <sqlFile

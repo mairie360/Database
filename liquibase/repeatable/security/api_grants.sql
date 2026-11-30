@@ -7,6 +7,13 @@
 -- API_lib. Since MAIR-556 the API tests run their queries as these roles, so a
 -- missing grant fails the API's CI.
 --
+-- The merged platform runs two APIs on this schema. `mairie360_api` is the role of the single
+-- business API and `auth_api` the role of the authentication API (sign-in, second factor,
+-- passkey sign-in, password reset, refresh, logout). Each one only reaches its own perimeter:
+-- their sections are at the end of this file, and tests/68_mair_1239_api_roles_test.sql runs
+-- every statement they may and may not run. The five per-domain roles above them belong to the
+-- former APIs and stay until nothing connects with them.
+--
 -- This file is the single source of truth: it first revokes everything the
 -- API roles hold in `public`, then grants again, and runs on every update so
 -- tables recreated by a release get their grants back. A new table is NOT
@@ -27,12 +34,14 @@ DECLARE
     v_role TEXT;
 BEGIN
     FOREACH v_role IN ARRAY ARRAY['core_api', 'project_api', 'calendar_api', 'message_api', 'elearning_api',
-                                  'compliance_api']
+                                  'compliance_api', 'mairie360_api', 'auth_api']
     LOOP
         -- ALL TABLES covers views too, and revoking a table privilege also
         -- revokes the matching column privileges.
         EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA public FROM %I', v_role);
         EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM %I', v_role);
+        -- Functions too: a grant removed from this file must not survive on an existing database.
+        EXECUTE format('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM %I', v_role);
         EXECUTE format('REVOKE CREATE ON SCHEMA public FROM %I', v_role);
         EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', v_role);
         EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), v_role);
@@ -47,18 +56,21 @@ $$;
 -- is_user_active_by_id reads `id` and `is_archived` (MAIR-531); `email` stays readable by every
 -- API role (it answered 42501 outside core_api before MAIR-556).
 GRANT SELECT (id, email, is_archived) ON users
-    TO core_api, project_api, calendar_api, message_api, elearning_api, compliance_api;
+    TO core_api, project_api, calendar_api, message_api, elearning_api, compliance_api,
+       mairie360_api, auth_api;
 -- check_access() and is_admin() are SECURITY DEFINER, so RightMiddleware /
 -- AdminMiddleware work for every API without reading the RBAC tables.
 -- check_access() writes access_logs, so it is revoked from PUBLIC
 -- (access/fn_check_access.sql) and granted to the API roles only (MAIR-413).
 GRANT EXECUTE ON FUNCTION check_access(INT, VARCHAR, VARCHAR, INT)
-    TO core_api, project_api, calendar_api, message_api, elearning_api, compliance_api;
+    TO core_api, project_api, calendar_api, message_api, elearning_api, compliance_api,
+       mairie360_api;
 -- JWT middleware (MAIR-772, MAIR-773): the state of a session when its Redis key is missing, and the report of a
 -- suspicious use of a session. SECURITY DEFINER: no API but core_api reads `sessions`.
 GRANT EXECUTE ON FUNCTION session_state(UUID, INT),
     report_suspicious_session_use(UUID, INT, TEXT, INET, TEXT)
-    TO core_api, project_api, calendar_api, message_api, elearning_api, compliance_api;
+    TO core_api, project_api, calendar_api, message_api, elearning_api, compliance_api,
+       mairie360_api, auth_api;
 
 -- ---------------------------------------------------------------------------
 -- core_api: users, auth, sessions, roles, groups, RBAC and ACL
@@ -200,6 +212,131 @@ GRANT EXECUTE ON FUNCTION anonymize_user(INT) TO compliance_api;
 GRANT EXECUTE ON FUNCTION is_user_anonymized(INT) TO compliance_api;
 
 -- ---------------------------------------------------------------------------
+-- auth_api: the authentication API (sign-in, second factor, refresh, logout)
+-- ---------------------------------------------------------------------------
+-- Accounts: the credentials and state a sign-in checks, the names and address its e-mails use.
+-- It never creates, archives nor lists accounts, and reads no other profile column.
+GRANT SELECT (password, first_connect, status, first_name, last_name, phone_number, phone_country)
+    ON users TO auth_api;
+-- Password set by a reset, an invitation or the forced change of a first connection, and the
+-- address an agent confirms from the link sent to it.
+GRANT UPDATE (password, first_connect, email) ON users TO auth_api;
+-- Existence of an active account, by id only: the view carries every column of `users`.
+GRANT SELECT (id) ON v_users_active TO auth_api;
+-- Role name written in the session token, and the administrators a stolen-session alert goes to.
+GRANT SELECT (id, name) ON roles TO auth_api;
+GRANT SELECT (user_id, role_id) ON user_roles TO auth_api;
+-- Whether the agent wants an e-mail when a new device signs in.
+GRANT SELECT ON user_notification_settings TO auth_api;
+
+-- Second factor at sign-in and the enrolment the policy makes mandatory: it checks and spends
+-- codes, enrols a first factor and replaces the backup codes. Disabling a factor, renaming or
+-- deleting a passkey and changing the policy belong to the business API.
+GRANT SELECT, INSERT, UPDATE ON user_totp TO auth_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_backup_codes TO auth_api;
+GRANT SELECT, INSERT ON user_passkeys TO auth_api;
+GRANT UPDATE (passkey, last_used_at) ON user_passkeys TO auth_api;
+GRANT USAGE, SELECT ON SEQUENCE user_passkeys_id_seq TO auth_api;
+GRANT SELECT ON two_factor_policy TO auth_api;
+
+-- Sessions: opened at sign-in, rotated by a refresh, closed by a logout or a password change.
+-- Never deleted, and the expiry is computed by the database.
+GRANT SELECT ON sessions, v_sessions TO auth_api;
+GRANT INSERT (id, user_id, token_hash, device_info, ip_address) ON sessions TO auth_api;
+GRANT UPDATE (token_hash, previous_token_hash, rotated_at, revoked_at) ON sessions TO auth_api;
+-- The expiry is set by a trigger that runs with the caller's rights and reads the session
+-- duration of the instance.
+GRANT SELECT ON session_settings TO auth_api;
+GRANT EXECUTE ON FUNCTION report_refresh_token_reuse(TEXT, INT, INET, TEXT) TO auth_api;
+-- Stolen-session alerts: it sends the queued ones and records the delivery.
+GRANT SELECT ON session_security_alerts TO auth_api;
+GRANT UPDATE (attempts, last_attempt_at, sent_at, last_error) ON session_security_alerts TO auth_api;
+
+-- ---------------------------------------------------------------------------
+-- mairie360_api: the single business API (accounts, groups, roles, projects, calendar,
+-- messaging, e-learning)
+-- ---------------------------------------------------------------------------
+-- Accounts. The business API manages them (creation, profile, archive, suspension) and stores the
+-- password hash the authentication API computed, but can never read a hash back: checking a
+-- password is the authentication API's business. `password` is therefore left out of every
+-- read, on the table and on the views that carry its columns.
+DO $$
+DECLARE
+    v_relation TEXT;
+    v_columns  TEXT;
+BEGIN
+    FOREACH v_relation IN ARRAY ARRAY['users', 'v_users_active', 'v_users_archived', 'v_securable_users']
+    LOOP
+        SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) INTO v_columns
+        FROM pg_attribute a
+        WHERE a.attrelid = ('public.' || v_relation)::regclass
+          AND a.attnum > 0 AND NOT a.attisdropped
+          AND a.attname <> 'password';
+        EXECUTE format('GRANT SELECT (%s) ON %I TO mairie360_api', v_columns, v_relation);
+    END LOOP;
+END;
+$$;
+-- Whether an account has a password yet (the administration shows it as invited until then):
+-- one boolean per account, through a view that never carries the hash.
+GRANT SELECT ON v_users_password_state TO mairie360_api;
+-- Users are never hard-deleted: an account is archived with an UPDATE (the sessions of the
+-- account are removed by a SECURITY DEFINER trigger). No DELETE is granted, on the table or on
+-- the views.
+GRANT INSERT, UPDATE ON users TO mairie360_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_preferences, user_notification_settings TO mairie360_api;
+
+-- Account security pages: an agent manages their own factors and passkeys, an administrator
+-- resets them and sets the policy of the instance.
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_totp, user_backup_codes, user_passkeys TO mairie360_api;
+GRANT USAGE, SELECT ON SEQUENCE user_passkeys_id_seq TO mairie360_api;
+GRANT SELECT, UPDATE ON two_factor_policy TO mairie360_api;
+
+-- Sessions: listed and revoked from the account and administration pages. Opening and rotating
+-- one is the authentication API's business, and none is ever deleted.
+GRANT SELECT ON sessions, v_sessions, session_settings TO mairie360_api;
+GRANT UPDATE (revoked_at) ON sessions TO mairie360_api;
+-- Stolen-session alerts: shown to the agent, who closes the message; the session log is read for
+-- the administration. Sending them is the authentication API's business.
+GRANT SELECT ON session_security_alerts, connection_logs TO mairie360_api;
+GRANT UPDATE (acknowledged_at) ON session_security_alerts TO mairie360_api;
+
+-- Roles, the modules they open, the services of the mairie, groups, ACL.
+GRANT SELECT, INSERT, UPDATE, DELETE ON roles, user_roles, role_modules, services TO mairie360_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON groups, group_members, access_control TO mairie360_api;
+GRANT SELECT ON resources, permissions, rights TO mairie360_api;
+GRANT SELECT ON v_securable_roles, v_securable_sessions, v_securable_session_settings,
+    v_securable_groups, v_securable_events TO mairie360_api;
+
+-- Erasure and export of a user's data, and the project visibility rule of the message links:
+-- SECURITY DEFINER, they read every domain themselves.
+GRANT EXECUTE ON FUNCTION anonymize_user(INT), export_user_data(INT),
+    project_visible_to_user(INT, INT) TO mairie360_api;
+
+-- Projects and tasks. `task_history` is written only by the SECURITY DEFINER trigger.
+GRANT SELECT, INSERT, UPDATE, DELETE ON projects, project_members, tasks, task_comments,
+    task_assignees, project_task_statuses, project_templates, project_template_statuses,
+    project_milestones, project_comments TO mairie360_api;
+GRANT SELECT ON task_history TO mairie360_api;
+GRANT SELECT, INSERT, DELETE ON project_groups TO mairie360_api;
+
+-- Calendar.
+GRANT SELECT, INSERT, UPDATE, DELETE ON events, event_members, recurrence_rules,
+    recurrence_members, user_calendar_params TO mairie360_api;
+
+-- Messaging. Reactions and group mentions are never updated; the moderation log is append-only.
+GRANT SELECT, INSERT, UPDATE, DELETE ON conversations, conversation_members, messages,
+    unread_counters, conversation_read_cursors, message_mentions, message_business_links
+    TO mairie360_api;
+GRANT SELECT, INSERT, DELETE ON message_reactions, message_group_mentions TO mairie360_api;
+GRANT INSERT ON messaging_moderation_log TO mairie360_api;
+
+-- E-learning. Reminders are never changed nor deleted; the yearly goal is a single row.
+GRANT SELECT, INSERT, UPDATE, DELETE ON courses, course_modules, course_attachments,
+    course_ratings, user_courses, user_modules, user_content_progress TO mairie360_api;
+GRANT SELECT, INSERT ON course_reminders TO mairie360_api;
+GRANT SELECT, UPDATE ON elearning_settings TO mairie360_api;
+
+-- ---------------------------------------------------------------------------
 -- Sequences: USAGE on the SERIAL / identity sequences of every table a role
 -- can INSERT into.
 -- ---------------------------------------------------------------------------
@@ -220,7 +357,7 @@ BEGIN
         WHERE tbl.relnamespace = 'public'::regnamespace
           AND tbl.relkind IN ('r', 'p')
           AND r.rolname IN ('core_api', 'project_api', 'calendar_api', 'message_api', 'elearning_api',
-                            'compliance_api')
+                            'compliance_api', 'mairie360_api', 'auth_api')
           AND has_table_privilege(r.rolname, tbl.oid, 'INSERT')
     LOOP
         EXECUTE format('GRANT USAGE ON SEQUENCE %s TO %I', v_seq.seq_name, v_seq.rolname);

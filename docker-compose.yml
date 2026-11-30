@@ -51,4 +51,6 @@ services:
       -Dmessage_api_password=password
       -Delearning_api_password=password
       -Dcompliance_api_password=password
+      -Dmairie360_api_password=password
+      -Dauth_api_password=password
       -Dallow_template_admin=true
