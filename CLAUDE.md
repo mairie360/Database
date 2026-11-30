@@ -672,13 +672,20 @@ Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
   migration fails while `id = 1` is missing or still the template account.
 - **Roles of the two APIs of the merged platform.** `mairie360_api` (the single business API) and
   `auth_api` (the authentication API) are created next to the per-API roles below, which stay until
-  nothing connects with them. `mairie360_api` holds exactly what the five former roles held
-  (`api_grants.sql` names it on each of their grants; `tests/68_mair_1239_api_roles_test.sql`
-  compares the sets). `auth_api` only reaches accounts, sessions and second factors, column by
-  column: it reads the credentials and state a sign-in checks, updates `users (password,
-  first_connect, email)`, inserts and rotates / revokes sessions, and has no privilege on a
-  business table, on `check_access()` nor on account management. A new query of the
-  authentication API needs its grant in the `auth_api` section, and test 68 pins the matrix.
+  nothing connects with them. Each has its own section at the end of `api_grants.sql`.
+  `auth_api` only reaches accounts, sessions and second factors, column by column: it reads the
+  credentials and state a sign-in checks, updates `users (password, first_connect, email)`,
+  inserts, rotates and revokes sessions, and has no privilege on a business table, on
+  `check_access()` nor on account management. `mairie360_api` holds the business domains and
+  manages accounts, but never reads `users.password` (left out of its grant on `users` and on the
+  three views that carry its columns: checking a password is the authentication API's business),
+  never opens, rotates nor deletes a session (it only sets `revoked_at`), and only closes a
+  stolen-session alert. `tests/68_mair_1239_api_roles_test.sql` runs, as each role, one statement
+  per privilege on every column of every relation of `public` and compares what passes with a
+  matrix written in the test: **a new table, column or grant for one of these roles must be added
+  to that matrix**, or the suite fails. It also pins their sequences and the `SECURITY DEFINER`
+  functions they may call. `api_grants.sql` now also revokes the function privileges of the API
+  roles before it grants them again.
 - **Sessions** have server-computed expiration and archive/logout triggers
   (`repeatable/sessions/*`, `auth/fn_logout_on_archive.sql`).
 - **Per-API Postgres roles (MAIR-114).** `core_api`, `project_api`,

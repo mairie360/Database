@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(38);
+SELECT plan(46);
 
 -- MAIR-1239: `mairie360_api` (the single business API) and `auth_api` (the authentication API),
 -- security/api_roles.sql and security/api_grants.sql. A role only reaches its own perimeter.
@@ -20,31 +20,6 @@ BEGIN
     RETURN v_result;
 END;
 $$ LANGUAGE plpgsql;
-
--- Relations of `public` on which a role holds one of `p_table_privileges` on the table, or one of
--- `p_column_privileges` on any column (the objects of an extension left out).
-CREATE FUNCTION pg_temp.reachable_by(p_role TEXT, p_table_privileges TEXT, p_column_privileges TEXT)
-RETURNS SETOF TEXT AS $$
-    SELECT c.relname::TEXT
-    FROM pg_class c
-    WHERE c.relnamespace = 'public'::regnamespace
-      AND c.relkind IN ('r', 'p', 'v')
-      -- pgTAP installs its own views in `public`, readable by everyone, in the test database only.
-      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')
-      AND (has_table_privilege(p_role, c.oid, p_table_privileges)
-           OR has_any_column_privilege(p_role, c.oid, p_column_privileges))
-    ORDER BY 1;
-$$ LANGUAGE sql;
-
--- Columns of a table on which a role holds `p_privilege`.
-CREATE FUNCTION pg_temp.columns_of(p_role TEXT, p_table TEXT, p_privilege TEXT) RETURNS SETOF TEXT AS $$
-    SELECT a.attname::TEXT
-    FROM pg_attribute a
-    WHERE a.attrelid = ('public.' || p_table)::regclass
-      AND a.attnum > 0 AND NOT a.attisdropped
-      AND has_column_privilege(p_role, a.attrelid, a.attnum, p_privilege)
-    ORDER BY 1;
-$$ LANGUAGE sql;
 
 ---
 --- 1. ROLES
@@ -106,152 +81,330 @@ SELECT is(
 );
 
 ---
---- 2. AUTH_API: PRIVILEGE MATRIX
+--- 2. EVERY ACCESS, EXECUTED
 ---
+--- Each role runs one statement per privilege on every column of every relation of `public`:
+---   SELECT <column> FROM <relation> LIMIT 0
+---   INSERT INTO <relation> (<column>) SELECT NULL WHERE FALSE
+---   UPDATE <relation> SET <column> = DEFAULT WHERE FALSE
+---   DELETE FROM <relation> WHERE FALSE
+--- Postgres checks the privileges of a statement before it looks for rows, so none is touched.
+--- What passes must be exactly the matrix written below: a grant that is missing fails the test,
+--- and so does one that nobody declared.
 
--- Test 7
+-- Columns a statement may name: a generated or always-identity column takes no value.
+CREATE FUNCTION pg_temp.columns_of(p_relation OID, p_writable BOOLEAN) RETURNS SETOF TEXT AS $$
+    SELECT a.attname::TEXT
+    FROM pg_attribute a
+    WHERE a.attrelid = p_relation AND a.attnum > 0 AND NOT a.attisdropped
+      AND NOT (p_writable AND (a.attgenerated <> '' OR a.attidentity = 'a'));
+$$ LANGUAGE sql;
+
+-- Tables, partitioned tables and views of `public`, the objects of an extension left out (pgTAP
+-- installs its own views there, in the test database only) and the partitions too (reached
+-- through their parent, they carry no grant of their own).
+CREATE FUNCTION pg_temp.relations() RETURNS TABLE (relation OID, name TEXT, kind "char") AS $$
+    SELECT c.oid, c.relname::TEXT, c.relkind
+    FROM pg_class c
+    WHERE c.relnamespace = 'public'::regnamespace
+      AND c.relkind IN ('r', 'p', 'v')
+      AND NOT c.relispartition
+      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e');
+$$ LANGUAGE sql;
+
+-- One statement per relation, privilege and column, written before any role is taken.
+CREATE TEMP TABLE statements AS
+SELECT r.name AS relation, r.kind, 'SELECT' AS privilege, c AS col,
+       format('SELECT %I FROM public.%I LIMIT 0', c, r.name) AS sql
+FROM pg_temp.relations() r, pg_temp.columns_of(r.relation, FALSE) c
+UNION ALL
+SELECT r.name, r.kind, 'INSERT', c,
+       format('INSERT INTO public.%I (%I) SELECT NULL WHERE FALSE', r.name, c)
+FROM pg_temp.relations() r, pg_temp.columns_of(r.relation, TRUE) c
+UNION ALL
+SELECT r.name, r.kind, 'UPDATE', c,
+       format('UPDATE public.%I SET %I = DEFAULT WHERE FALSE', r.name, c)
+FROM pg_temp.relations() r, pg_temp.columns_of(r.relation, TRUE) c
+UNION ALL
+SELECT r.name, r.kind, 'DELETE', '', format('DELETE FROM public.%I WHERE FALSE', r.name)
+FROM pg_temp.relations() r;
+
+-- Runs every statement as `p_role` and returns what each one answered: 'ok' or its SQLSTATE.
+CREATE FUNCTION pg_temp.probe(p_role TEXT)
+RETURNS TABLE (relation TEXT, kind "char", privilege TEXT, col TEXT, outcome TEXT) AS $$
+DECLARE
+    v_statements JSONB;
+    v_statement  JSONB;
+BEGIN
+    SELECT jsonb_agg(to_jsonb(s)) INTO v_statements FROM statements s;
+    EXECUTE format('SET LOCAL ROLE %I', p_role);
+    FOR v_statement IN SELECT * FROM jsonb_array_elements(v_statements)
+    LOOP
+        relation := v_statement->>'relation';
+        kind := (v_statement->>'kind')::"char";
+        privilege := v_statement->>'privilege';
+        col := v_statement->>'col';
+        outcome := 'ok';
+        BEGIN
+            EXECUTE v_statement->>'sql';
+        EXCEPTION WHEN OTHERS THEN
+            outcome := SQLSTATE;
+        END;
+        RETURN NEXT;
+    END LOOP;
+    RESET ROLE;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TEMP TABLE probes AS
+SELECT 'auth_api' AS role, * FROM pg_temp.probe('auth_api')
+UNION ALL
+SELECT 'mairie360_api', * FROM pg_temp.probe('mairie360_api');
+
+-- The matrix. `columns` is '*' for every column, '* but a, b' for all but those, or a list.
+CREATE TEMP TABLE matrix (role TEXT, privilege TEXT, relation TEXT, columns TEXT);
+
+-- auth_api: accounts as a sign-in sees them, sessions, second factors. Nothing else.
+INSERT INTO matrix VALUES
+    ('auth_api', 'SELECT', 'users', 'id, email, is_archived, password, first_connect, status, first_name, last_name, phone_number, phone_country'),
+    ('auth_api', 'SELECT', 'v_users_active', 'id'),
+    ('auth_api', 'SELECT', 'roles', 'id, name'),
+    ('auth_api', 'SELECT', 'user_roles', 'user_id, role_id'),
+    ('auth_api', 'SELECT', 'user_notification_settings', '*'),
+    ('auth_api', 'SELECT', 'user_totp', '*'),
+    ('auth_api', 'SELECT', 'user_backup_codes', '*'),
+    ('auth_api', 'SELECT', 'user_passkeys', '*'),
+    ('auth_api', 'SELECT', 'two_factor_policy', '*'),
+    ('auth_api', 'SELECT', 'sessions', '*'),
+    ('auth_api', 'SELECT', 'v_sessions', '*'),
+    ('auth_api', 'SELECT', 'session_settings', '*'),
+    ('auth_api', 'SELECT', 'session_security_alerts', '*'),
+    ('auth_api', 'INSERT', 'user_totp', '*'),
+    ('auth_api', 'INSERT', 'user_backup_codes', '*'),
+    ('auth_api', 'INSERT', 'user_passkeys', '*'),
+    ('auth_api', 'INSERT', 'sessions', 'id, user_id, token_hash, device_info, ip_address'),
+    ('auth_api', 'UPDATE', 'users', 'password, first_connect, email'),
+    ('auth_api', 'UPDATE', 'user_totp', '*'),
+    ('auth_api', 'UPDATE', 'user_backup_codes', '*'),
+    ('auth_api', 'UPDATE', 'user_passkeys', 'passkey, last_used_at'),
+    ('auth_api', 'UPDATE', 'sessions', 'token_hash, previous_token_hash, rotated_at, revoked_at'),
+    ('auth_api', 'UPDATE', 'session_security_alerts', 'attempts, last_attempt_at, sent_at, last_error'),
+    ('auth_api', 'DELETE', 'user_backup_codes', '');
+
+-- mairie360_api: the business domains. On accounts and sessions, what its pages do: it never
+-- reads a password hash, never opens nor rotates a session, never deletes one.
+INSERT INTO matrix
+SELECT 'mairie360_api', 'SELECT', t, '* but password'
+FROM unnest(ARRAY['users', 'v_users_active', 'v_users_archived', 'v_securable_users']) AS t
+UNION ALL
+SELECT 'mairie360_api', 'SELECT', t, '*'
+FROM unnest(ARRAY[
+    'user_preferences', 'user_notification_settings', 'user_totp', 'user_backup_codes', 'user_passkeys',
+    'two_factor_policy', 'sessions', 'v_sessions', 'session_settings', 'session_security_alerts',
+    'connection_logs', 'roles', 'user_roles', 'role_modules', 'services', 'groups', 'group_members',
+    'access_control', 'resources', 'permissions', 'rights', 'v_securable_roles', 'v_securable_sessions',
+    'v_securable_session_settings', 'v_securable_groups', 'v_securable_events',
+    'projects', 'project_members', 'tasks', 'task_comments', 'task_assignees', 'project_task_statuses',
+    'project_templates', 'project_template_statuses', 'project_milestones', 'project_comments',
+    'task_history', 'project_groups',
+    'events', 'event_members', 'recurrence_rules', 'recurrence_members', 'user_calendar_params',
+    'conversations', 'conversation_members', 'messages', 'unread_counters', 'conversation_read_cursors',
+    'message_mentions', 'message_business_links', 'message_reactions', 'message_group_mentions',
+    'courses', 'course_modules', 'course_attachments', 'course_ratings', 'user_courses', 'user_modules',
+    'user_content_progress', 'course_reminders', 'elearning_settings']) AS t
+UNION ALL
+SELECT 'mairie360_api', 'INSERT', t, '*'
+FROM unnest(ARRAY[
+    'users', 'user_preferences', 'user_notification_settings', 'user_totp', 'user_backup_codes',
+    'user_passkeys', 'roles', 'user_roles', 'role_modules', 'services', 'groups', 'group_members',
+    'access_control',
+    'projects', 'project_members', 'tasks', 'task_comments', 'task_assignees', 'project_task_statuses',
+    'project_templates', 'project_template_statuses', 'project_milestones', 'project_comments',
+    'project_groups',
+    'events', 'event_members', 'recurrence_rules', 'recurrence_members', 'user_calendar_params',
+    'conversations', 'conversation_members', 'messages', 'unread_counters', 'conversation_read_cursors',
+    'message_mentions', 'message_business_links', 'message_reactions', 'message_group_mentions',
+    'messaging_moderation_log',
+    'courses', 'course_modules', 'course_attachments', 'course_ratings', 'user_courses', 'user_modules',
+    'user_content_progress', 'course_reminders']) AS t
+UNION ALL
+SELECT 'mairie360_api', 'UPDATE', t, '*'
+FROM unnest(ARRAY[
+    'users', 'user_preferences', 'user_notification_settings', 'user_totp', 'user_backup_codes',
+    'user_passkeys', 'two_factor_policy', 'roles', 'user_roles', 'role_modules', 'services', 'groups',
+    'group_members', 'access_control',
+    'projects', 'project_members', 'tasks', 'task_comments', 'task_assignees', 'project_task_statuses',
+    'project_templates', 'project_template_statuses', 'project_milestones', 'project_comments',
+    'events', 'event_members', 'recurrence_rules', 'recurrence_members', 'user_calendar_params',
+    'conversations', 'conversation_members', 'messages', 'unread_counters', 'conversation_read_cursors',
+    'message_mentions', 'message_business_links',
+    'courses', 'course_modules', 'course_attachments', 'course_ratings', 'user_courses', 'user_modules',
+    'user_content_progress', 'elearning_settings']) AS t
+UNION ALL
+SELECT 'mairie360_api', 'UPDATE', 'sessions', 'revoked_at'
+UNION ALL
+SELECT 'mairie360_api', 'UPDATE', 'session_security_alerts', 'acknowledged_at'
+UNION ALL
+SELECT 'mairie360_api', 'DELETE', t, ''
+FROM unnest(ARRAY[
+    'v_users_active', 'user_preferences', 'user_notification_settings', 'user_totp', 'user_backup_codes',
+    'user_passkeys', 'roles', 'user_roles', 'role_modules', 'services', 'groups', 'group_members',
+    'access_control',
+    'projects', 'project_members', 'tasks', 'task_comments', 'task_assignees', 'project_task_statuses',
+    'project_templates', 'project_template_statuses', 'project_milestones', 'project_comments',
+    'project_groups',
+    'events', 'event_members', 'recurrence_rules', 'recurrence_members', 'user_calendar_params',
+    'conversations', 'conversation_members', 'messages', 'unread_counters', 'conversation_read_cursors',
+    'message_mentions', 'message_business_links', 'message_reactions', 'message_group_mentions',
+    'courses', 'course_modules', 'course_attachments', 'course_ratings', 'user_courses', 'user_modules',
+    'user_content_progress']) AS t;
+
+-- The matrix, one row per column a statement of the probe names.
+CREATE TEMP TABLE expected AS
+SELECT m.role, m.privilege, m.relation, ''::TEXT AS col
+FROM matrix m WHERE m.privilege = 'DELETE'
+UNION ALL
+SELECT m.role, m.privilege, m.relation, c
+FROM matrix m
+CROSS JOIN LATERAL pg_temp.columns_of(('public.' || m.relation)::regclass, m.privilege <> 'SELECT') AS c
+WHERE m.privilege <> 'DELETE'
+  AND CASE
+          WHEN m.columns = '*' THEN TRUE
+          WHEN m.columns LIKE '* but %'
+              THEN c <> ALL (string_to_array(replace(substr(m.columns, 7), ' ', ''), ','))
+          ELSE c = ANY (string_to_array(replace(m.columns, ' ', ''), ','))
+      END;
+
+-- Test 7: the matrix names real relations and columns only (a typo would silently expect nothing)
+SELECT is_empty(
+    $$SELECT m.role, m.relation, c
+      FROM matrix m
+      CROSS JOIN LATERAL unnest(string_to_array(
+          replace(CASE WHEN m.columns LIKE '* but %' THEN substr(m.columns, 7) ELSE m.columns END, ' ', ''),
+          ',')) AS c
+      WHERE m.columns NOT IN ('*', '')
+        AND NOT EXISTS (SELECT 1 FROM pg_attribute a
+                        WHERE a.attrelid = ('public.' || m.relation)::regclass AND a.attname = c
+                          AND a.attnum > 0 AND NOT a.attisdropped)$$,
+    'Every column of the matrix exists'
+);
+
+-- Tests 8-15: per role and privilege, the statements that pass are exactly those of the matrix
 SELECT set_eq(
-    $$SELECT * FROM pg_temp.reachable_by('auth_api', 'SELECT', 'SELECT')$$,
-    ARRAY['roles', 'session_security_alerts', 'session_settings', 'sessions', 'two_factor_policy',
-          'user_backup_codes', 'user_notification_settings', 'user_passkeys', 'user_roles',
-          'user_totp', 'users', 'v_sessions', 'v_users_active'],
-    'auth_api reads accounts, sessions and second factors, and nothing else'
+    format($$SELECT relation, col FROM probes WHERE role = %L AND privilege = %L AND outcome = 'ok'$$,
+           r.role, p.privilege),
+    format($$SELECT relation, col FROM expected WHERE role = %L AND privilege = %L$$, r.role, p.privilege),
+    format('%s: the %s statements that pass are exactly those of the matrix', r.role, p.privilege)
+)
+FROM (VALUES (1, 'auth_api'), (2, 'mairie360_api')) AS r(n, role)
+CROSS JOIN (VALUES (1, 'SELECT'), (2, 'INSERT'), (3, 'UPDATE'), (4, 'DELETE')) AS p(n, privilege)
+ORDER BY r.n, p.n;
+
+-- Test 16: on a table, a statement outside the matrix is refused for the privilege, nothing else
+-- (a view may also refuse a write because it is not updatable)
+SELECT is_empty(
+    $$SELECT role, privilege, relation, col, outcome FROM probes
+      WHERE outcome NOT IN ('ok', '42501') AND kind <> 'v'$$,
+    'Every refused statement on a table is refused with insufficient_privilege (42501)'
 );
 
--- Test 8
-SELECT set_eq(
-    $$SELECT * FROM pg_temp.reachable_by('auth_api', 'INSERT, UPDATE, DELETE, TRUNCATE', 'INSERT, UPDATE')$$,
-    ARRAY['session_security_alerts', 'sessions', 'user_backup_codes', 'user_passkeys', 'user_totp', 'users'],
-    'auth_api writes sessions, second factors and the account credentials, and nothing else'
-);
-
--- Test 9
-SELECT results_eq(
-    $$SELECT * FROM pg_temp.columns_of('auth_api', 'users', 'SELECT')$$,
-    $$VALUES ('email'), ('first_connect'), ('first_name'), ('id'), ('is_archived'), ('last_name'),
-             ('password'), ('phone_country'), ('phone_number'), ('status')$$,
-    'auth_api reads only the columns of users a sign-in and its e-mails need'
-);
-
--- Test 10
-SELECT results_eq(
-    $$SELECT * FROM pg_temp.columns_of('auth_api', 'users', 'UPDATE')$$,
-    $$VALUES ('email'), ('first_connect'), ('password')$$,
-    'auth_api updates only the password, the first-connection flag and the confirmed address'
-);
-
--- Test 11
+-- Test 17: the probe covered every relation, and each role is refused far more than it is granted
 SELECT ok(
-    NOT has_table_privilege('auth_api', 'users', 'INSERT, DELETE, TRUNCATE')
-        AND NOT has_any_column_privilege('auth_api', 'users', 'INSERT'),
-    'auth_api cannot create nor delete accounts'
+    (SELECT count(DISTINCT relation) FROM probes WHERE role = 'auth_api')
+        = (SELECT count(*) FROM pg_temp.relations())
+    AND (SELECT count(*) FROM probes WHERE role = 'auth_api' AND outcome = '42501')
+        > 10 * (SELECT count(*) FROM probes WHERE role = 'auth_api' AND outcome = 'ok')
+    AND (SELECT count(*) FROM probes WHERE role = 'mairie360_api' AND outcome = '42501') > 100,
+    'The probe ran on every relation of public, and found the refusals'
 );
 
--- Test 12
-SELECT results_eq(
-    $$SELECT * FROM pg_temp.columns_of('auth_api', 'sessions', 'UPDATE')$$,
-    $$VALUES ('previous_token_hash'), ('revoked_at'), ('rotated_at'), ('token_hash')$$,
-    'auth_api only rotates and revokes a session'
+-- Test 18: privileges no statement above exercises are held by neither role, on any relation
+SELECT is_empty(
+    $$SELECT r.name, c.relname FROM unnest(ARRAY['auth_api', 'mairie360_api']) AS r(name)
+      CROSS JOIN pg_class c
+      WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+        AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')
+        AND (has_table_privilege(r.name, c.oid, 'TRUNCATE, REFERENCES, TRIGGER')
+             OR has_any_column_privilege(r.name, c.oid, 'REFERENCES'))$$,
+    'Neither role can truncate a table, reference it or put a trigger on it'
 );
 
--- Test 13
-SELECT ok(
-    NOT has_table_privilege('auth_api', 'sessions', 'DELETE, TRUNCATE')
-        AND NOT has_column_privilege('auth_api', 'sessions', 'expires_at', 'INSERT, UPDATE'),
-    'auth_api cannot delete a session nor choose its expiry'
+-- Test 19: partitions are reached through their parent only
+SELECT is_empty(
+    $$SELECT r.name, c.relname FROM unnest(ARRAY['auth_api', 'mairie360_api']) AS r(name)
+      CROSS JOIN pg_class c
+      WHERE c.relnamespace = 'public'::regnamespace AND c.relispartition
+        AND (has_table_privilege(r.name, c.oid, 'SELECT, INSERT, UPDATE, DELETE')
+             OR has_any_column_privilege(r.name, c.oid, 'SELECT, INSERT, UPDATE'))$$,
+    'Neither role has a privilege on a partition'
 );
 
--- Test 14
-SELECT results_eq(
-    $$SELECT * FROM pg_temp.columns_of('auth_api', 'v_users_active', 'SELECT')$$,
-    $$VALUES ('id')$$,
-    'auth_api reads only the id through v_users_active'
-);
-
--- Test 15: no sequence but those of the tables it inserts into
-SELECT results_eq(
-    $$SELECT c.relname::TEXT FROM pg_class c
-      WHERE c.relnamespace = 'public'::regnamespace
-        AND CASE WHEN c.relkind = 'S' THEN has_sequence_privilege('auth_api', c.oid, 'USAGE') ELSE FALSE END
-      ORDER BY 1$$,
-    $$SELECT s.relname::TEXT FROM pg_class s
-      JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i')
-      JOIN pg_class t ON t.oid = d.refobjid
-      WHERE s.relkind = 'S' AND t.relname IN ('user_totp', 'user_backup_codes', 'user_passkeys')
-      ORDER BY 1$$,
-    'auth_api uses only the sequences of the second-factor tables'
-);
-
--- Test 16
-SELECT ok(
-    NOT has_function_privilege('auth_api', 'check_access(integer, character varying, character varying, integer)', 'EXECUTE')
-        AND NOT has_function_privilege('auth_api', 'anonymize_user(integer)', 'EXECUTE')
-        AND NOT has_function_privilege('auth_api', 'export_user_data(integer)', 'EXECUTE')
-        AND NOT has_function_privilege('auth_api', 'project_visible_to_user(integer, integer)', 'EXECUTE'),
-    'auth_api cannot call the business functions (resource access, erasure, export, project visibility)'
-);
-
--- Test 17
-SELECT ok(
-    has_function_privilege('auth_api', 'session_state(uuid, integer)', 'EXECUTE')
-        AND has_function_privilege('auth_api', 'report_suspicious_session_use(uuid, integer, text, inet, text)', 'EXECUTE')
-        AND has_function_privilege('auth_api', 'report_refresh_token_reuse(text, integer, inet, text)', 'EXECUTE'),
-    'auth_api can call the session functions of the JWT check and of the refresh'
-);
-
----
---- 3. MAIRIE360_API: PRIVILEGE MATRIX
----
-
--- Tests 18-20: the business API serves the routes of the five former APIs, so it holds what their
--- roles held and nothing they did not have.
+-- Tests 20-21: sequences, exactly those of the tables each role inserts into
 SELECT set_eq(
-    $$SELECT table_name::TEXT, privilege_type::TEXT FROM information_schema.table_privileges
-      WHERE grantee = 'mairie360_api' AND table_schema = 'public'$$,
-    $$SELECT DISTINCT table_name::TEXT, privilege_type::TEXT FROM information_schema.table_privileges
-      WHERE grantee IN ('core_api', 'project_api', 'calendar_api', 'message_api', 'elearning_api')
-        AND table_schema = 'public'$$,
-    'mairie360_api holds the table privileges of the five former roles, no more'
-);
-SELECT set_eq(
-    $$SELECT table_name::TEXT, column_name::TEXT, privilege_type::TEXT FROM information_schema.column_privileges
-      WHERE grantee = 'mairie360_api' AND table_schema = 'public'$$,
-    $$SELECT DISTINCT table_name::TEXT, column_name::TEXT, privilege_type::TEXT
-      FROM information_schema.column_privileges
-      WHERE grantee IN ('core_api', 'project_api', 'calendar_api', 'message_api', 'elearning_api')
-        AND table_schema = 'public'$$,
-    'mairie360_api holds the column privileges of the five former roles, no more'
-);
-SELECT set_eq(
-    $$SELECT routine_name::TEXT FROM information_schema.routine_privileges
-      WHERE grantee = 'mairie360_api' AND routine_schema = 'public'$$,
-    $$SELECT DISTINCT routine_name::TEXT FROM information_schema.routine_privileges
-      WHERE grantee IN ('core_api', 'project_api', 'calendar_api', 'message_api', 'elearning_api')
-        AND routine_schema = 'public'$$,
-    'mairie360_api may call the functions of the five former roles, no more'
-);
+    format($$SELECT c.relname::TEXT FROM pg_class c
+             WHERE c.relnamespace = 'public'::regnamespace
+               AND CASE WHEN c.relkind = 'S'
+                        THEN has_sequence_privilege(%L, c.oid, 'USAGE, SELECT, UPDATE') ELSE FALSE END$$, r.role),
+    format($$SELECT s.relname::TEXT FROM pg_class s
+             JOIN pg_depend d ON d.objid = s.oid AND d.classid = 'pg_class'::regclass
+                             AND d.refclassid = 'pg_class'::regclass AND d.deptype IN ('a', 'i')
+             JOIN pg_class t ON t.oid = d.refobjid
+             WHERE s.relkind = 'S'
+               AND t.relname IN (SELECT relation FROM matrix WHERE role = %L AND privilege = 'INSERT'
+                                                               AND columns = '*')$$, r.role),
+    format('%s uses the sequences of the tables it inserts into, and no other', r.role)
+)
+FROM (VALUES (1, 'auth_api'), (2, 'mairie360_api')) AS r(n, role)
+ORDER BY r.n;
 
--- Test 21
+-- Tests 22-23: functions that run with their owner's rights (SECURITY DEFINER) are the only way
+-- around the matrix: each role calls exactly these (trigger functions cannot be called)
+SELECT set_eq(
+    format($$SELECT p.proname::TEXT FROM pg_proc p
+             WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef
+               AND p.prorettype <> 'trigger'::regtype
+               AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+               AND has_function_privilege(%L, p.oid, 'EXECUTE')$$, r.role),
+    r.functions,
+    format('%s calls exactly these SECURITY DEFINER functions', r.role)
+)
+FROM (VALUES
+    (1, 'auth_api', ARRAY['is_admin', 'session_state', 'report_suspicious_session_use',
+                          'report_refresh_token_reuse']),
+    (2, 'mairie360_api', ARRAY['is_admin', 'check_access', 'session_state', 'report_suspicious_session_use',
+                               'anonymize_user', 'export_user_data', 'project_visible_to_user'])
+) AS r(n, role, functions)
+ORDER BY r.n;
+
+-- Test 24: and they do run them
 SELECT is(
-    (SELECT count(*)::INT
-     FROM unnest(ARRAY['mairie360_api', 'auth_api']) AS r(name)
-     CROSS JOIN unnest(ARRAY['users_audit_log', 'connection_logs', 'access_logs', 'retention_policies',
-                             'databasechangelog', 'databasechangeloglock', 'compliance_journal',
-                             'erasure_steps']) AS t(name)
-     WHERE (has_table_privilege(r.name, t.name, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
-            OR has_any_column_privilege(r.name, t.name, 'SELECT, INSERT, UPDATE, REFERENCES'))
-       AND NOT (r.name = 'mairie360_api' AND t.name = 'connection_logs'
-                AND NOT has_table_privilege(r.name, t.name, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER'))),
-    0,
-    'Logs, audit, Liquibase and compliance tables are out of reach (mairie360_api only reads connection_logs)'
+    pg_temp.run_as('auth_api', $$SELECT is_admin(1), (SELECT count(*) FROM session_state(gen_random_uuid(), 1))$$)
+        || ' ' || pg_temp.run_as('auth_api', $$SELECT report_refresh_token_reuse('mair-1239-unknown', 10, NULL, NULL)$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$SELECT is_admin(1), check_access(1, 'groups', 'read', 1),
+                                                           project_visible_to_user(1, 1),
+                                                           (SELECT count(*) FROM session_state(gen_random_uuid(), 1))$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$SELECT is_user_anonymized(1)$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$SELECT report_refresh_token_reuse('mair-1239-unknown', 10, NULL, NULL)$$)
+        || ' ' || pg_temp.run_as('auth_api', $$SELECT check_access(1, 'groups', 'read', 1)$$)
+        || ' ' || pg_temp.run_as('auth_api', $$SELECT anonymize_user(-1)$$)
+        || ' ' || pg_temp.run_as('auth_api', $$SELECT export_user_data(-1)$$)
+        || ' ' || pg_temp.run_as('auth_api', $$SELECT fn_compliance_scan()$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$SELECT fn_apply_retention_policies()$$),
+    'ok ok ok 42501 42501 42501 42501 42501 42501 42501',
+    'Each role runs its functions and is refused the others (refresh reuse, access guard, erasure, export, compliance, retention)'
 );
 
--- Test 22
+-- Test 25: nothing outside `public` either: the roles table of the cluster, the Liquibase tables
 SELECT is(
-    (SELECT count(*)::INT FROM unnest(ARRAY['mairie360_api', 'auth_api']) AS r(name)
-     WHERE has_table_privilege(r.name, 'users', 'DELETE, TRUNCATE')),
-    0,
-    'Neither role can hard-delete users'
+    pg_temp.run_as('auth_api', $$SELECT rolpassword FROM pg_authid$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$SELECT rolpassword FROM pg_authid$$)
+        || ' ' || pg_temp.run_as('auth_api', $$SELECT * FROM databasechangelog$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$SELECT * FROM databasechangelog$$)
+        || ' ' || pg_temp.run_as('auth_api', $$ALTER ROLE auth_api SUPERUSER$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$ALTER ROLE mairie360_api CREATEROLE$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$GRANT auth_api TO mairie360_api$$),
+    '42501 42501 42501 42501 42501 42501 42501',
+    'Neither role reads the password hashes of the cluster or the Liquibase tables, raises itself nor grants its rights'
 );
 
 ---
@@ -412,10 +565,68 @@ SELECT is(
 );
 
 ---
---- 7. MAIRIE360_API: ONE ROLE FOR EVERY MODULE
+--- 7. MAIRIE360_API: WHAT ITS PAGES DO ON ACCOUNTS AND SESSIONS, AND EVERY MODULE
 ---
 
--- Test 37: one statement per module, under the same role
+-- Test: an administrator creates an account with the hash the authentication API computed
+SELECT is(
+    pg_temp.run_as('mairie360_api',
+        $$INSERT INTO users (first_name, last_name, email, password)
+          VALUES ('Lou', 'New', 'lou.new@mair1239.test', '$argon2id$v=19$m=16,t=2,p=1$dGVzdHNhbHQ$dGVzdGhhc2g')$$)
+        || ' ' || pg_temp.run_as('mairie360_api',
+        $$UPDATE users SET password = '$argon2id$v=19$m=16,t=2,p=1$dGVzdHNhbHQ$cmVzZXRoYXNo', first_connect = FALSE
+          WHERE id = 3001$$)
+        || ' ' || pg_temp.run_as('mairie360_api',
+        $$SELECT id, first_name, last_name, email, status, biography FROM users WHERE id = 3001$$),
+    'ok ok ok',
+    'mairie360_api creates an account, stores a new password hash and reads the profile'
+);
+
+-- Test: but it never reads a hash back, by any path
+SELECT is(
+    (SELECT string_agg(pg_temp.run_as('mairie360_api', q.sql), ' ' ORDER BY q.n)
+     FROM (VALUES (1, $$SELECT password FROM users WHERE id = 3001$$),
+                  (2, $$SELECT * FROM users WHERE id = 3001$$),
+                  (3, $$SELECT id FROM users WHERE password IS NULL$$),
+                  (4, $$SELECT password FROM v_users_active WHERE id = 3001$$),
+                  (5, $$SELECT * FROM v_users_archived$$),
+                  (6, $$SELECT password FROM v_securable_users WHERE id = 3001$$),
+                  (7, $$UPDATE users SET first_name = 'X' WHERE id = 3001 RETURNING password$$),
+                  (8, $$UPDATE users SET password = password WHERE id = 3001$$),
+                  (9, $$UPDATE users SET biography = password WHERE id = 3001$$)) AS q(n, sql)),
+    '42501 42501 42501 42501 42501 42501 42501 42501 42501',
+    'mairie360_api cannot read a password hash: column, whole row, filter, views, RETURNING, copy'
+);
+
+-- Test: sessions are listed and revoked, never opened, rotated, extended nor deleted
+SELECT is(
+    pg_temp.run_as('mairie360_api', $$SELECT id, user_id, created_at, revoked_at FROM v_sessions WHERE user_id = 3000$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$UPDATE sessions SET revoked_at = now() WHERE user_id = 3000$$)
+        || ' ' || (SELECT string_agg(pg_temp.run_as('mairie360_api', q.sql), ' ' ORDER BY q.n)
+     FROM (VALUES (1, $$INSERT INTO sessions (user_id, token_hash) VALUES (3001, 'mair-1239-forged')$$),
+                  (2, $$UPDATE sessions SET token_hash = 'mair-1239-stolen' WHERE user_id = 3000$$),
+                  (3, $$UPDATE sessions SET expires_at = now() + interval '10 years' WHERE user_id = 3000$$),
+                  (4, $$UPDATE sessions SET revoked_at = NULL, user_id = 3001 WHERE user_id = 3000$$),
+                  (5, $$DELETE FROM sessions WHERE user_id = 3000$$)) AS q(n, sql)),
+    'ok ok 42501 42501 42501 42501 42501',
+    'mairie360_api lists and revokes sessions, and cannot forge, steal, extend, move nor delete one'
+);
+
+-- Test: second factors and the policy are managed from its pages; the alerts are only closed
+SELECT is(
+    pg_temp.run_as('mairie360_api', $$DELETE FROM user_totp WHERE user_id = 3000$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$UPDATE user_passkeys SET label = 'Renamed' WHERE user_id = 3000$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$UPDATE two_factor_policy SET required = required WHERE id = 1$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$UPDATE session_security_alerts SET acknowledged_at = now() WHERE user_id = 3000$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$SELECT action_type FROM connection_logs WHERE user_id = 3000$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$UPDATE session_security_alerts SET sent_at = now()$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$DELETE FROM session_security_alerts$$)
+        || ' ' || pg_temp.run_as('mairie360_api', $$INSERT INTO two_factor_policy (id) VALUES (2)$$),
+    'ok ok ok ok ok 42501 42501 42501',
+    'mairie360_api manages factors, passkeys and the policy, closes an alert, and cannot mark one sent nor delete it'
+);
+
+-- Test: one statement per module, under the same role
 SELECT is(
     (SELECT string_agg(pg_temp.run_as('mairie360_api', q.sql), ' ' ORDER BY q.n)
      FROM (VALUES (1, $$UPDATE users SET biography = 'Agent' WHERE id = 3000$$),
@@ -424,12 +635,20 @@ SELECT is(
                         VALUES ('MAIR-1239 event', '2030-01-01 09:00+00', '2030-01-01 10:00+00', 3000, 3001)$$),
                   (4, $$INSERT INTO messages (conversation_id, owner_id, content) VALUES (3000, 3001, 'Hello')$$),
                   (5, $$UPDATE courses SET title = 'MAIR-1239 course, renamed' WHERE id = 3000$$),
-                  (6, $$SELECT check_access(3001, 'groups', 'read', 3000), is_admin(3001)$$)) AS q(n, sql)),
-    'ok ok ok ok ok ok',
-    'mairie360_api serves the account, project, calendar, messaging and e-learning modules'
+                  (6, $$SELECT check_access(3001, 'groups', 'read', 3000), is_admin(3001)$$),
+                  (7, $$DELETE FROM v_users_active WHERE id = 3000$$)) AS q(n, sql)),
+    'ok ok ok ok ok ok ok',
+    'mairie360_api serves the account, project, calendar, messaging and e-learning modules, and archives an account'
 );
 
--- Test 38: outside the perimeter of the business API
+-- Test: the archive went through the view, the row is still there
+SELECT is(
+    (SELECT is_archived::TEXT FROM users WHERE id = 3000),
+    'true',
+    'The account archived by mairie360_api is kept, archived'
+);
+
+-- Test: outside the perimeter of the business API
 SELECT is(
     (SELECT string_agg(pg_temp.run_as('mairie360_api', q.sql), ' ' ORDER BY q.n)
      FROM (VALUES (1, $$DELETE FROM users WHERE id = 3000$$),
@@ -438,9 +657,16 @@ SELECT is(
                   (4, $$INSERT INTO connection_logs (user_id) VALUES (3000)$$),
                   (5, $$SELECT * FROM compliance_journal$$),
                   (6, $$SELECT fn_compliance_scan()$$),
-                  (7, $$SELECT * FROM databasechangelog$$)) AS q(n, sql)),
-    '42501 42501 42501 42501 42501 42501 42501',
-    'mairie360_api cannot hard-delete a user, read or write the logs, nor act as the compliance service'
+                  (7, $$SELECT * FROM session_replaced_refresh_tokens$$),
+                  (8, $$SELECT * FROM two_factor_policy_audit_log$$),
+                  (9, $$UPDATE task_history SET label = 'forged'$$),
+                  (10, $$DELETE FROM messaging_moderation_log$$),
+                  (11, $$SELECT * FROM messaging_moderation_log$$),
+                  (12, $$UPDATE message_reactions SET emoji = 'x'$$),
+                  (13, $$DELETE FROM course_reminders$$),
+                  (14, $$DELETE FROM retention_policies$$)) AS q(n, sql)),
+    '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501',
+    'mairie360_api cannot hard-delete a user, touch the logs and audit trails, rewrite the task history, nor change the retention'
 );
 
 SELECT * FROM finish();
