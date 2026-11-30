@@ -656,11 +656,12 @@ SELECT is(
     'mairie360_api serves the account, project, calendar, messaging and e-learning modules, and archives an account'
 );
 
--- Test: the row is still there
+-- Test: the row is still there, and its sessions were removed on its behalf
 SELECT is(
-    (SELECT is_archived::TEXT FROM users WHERE id = 3000),
-    'true',
-    'The account archived by mairie360_api is kept, archived'
+    (SELECT is_archived::TEXT FROM users WHERE id = 3000)
+        || ' ' || (SELECT count(*) FROM sessions WHERE user_id = 3000),
+    'true 0',
+    'The account archived by mairie360_api is kept, archived, and its sessions are gone'
 );
 
 -- Test: outside the perimeter of the business API
@@ -680,7 +681,6 @@ SELECT is(
                   (12, $$UPDATE message_reactions SET emoji = 'x'$$),
                   (13, $$DELETE FROM course_reminders$$),
                   (14, $$DELETE FROM retention_policies$$),
-                  -- The INSTEAD OF trigger of the view is handed the whole row, hash included.
                   (15, $$DELETE FROM v_users_active WHERE id = 3001$$),
                   (16, $$DELETE FROM v_users_archived WHERE id = 3000$$)) AS q(n, sql)),
     '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501',
