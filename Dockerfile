@@ -12,5 +12,14 @@ RUN set -eux; \
 	go build -trimpath -ldflags '-d -w' -o /gosu .
 
 FROM postgres:18.6-bookworm@sha256:f1ea2a1a4fb7b68d4836be1fdcb8a6466a89b072158bf9d97663600538c294c5
+# Debian fixed these packages (linux-pam, zstd, zlib: HIGH) after this postgres image was built,
+# and no rebuilt postgres image ships the fixes yet, so Trivy blocks the release. Upgrade only
+# them: a plain `apt-get upgrade` would also move the PostgreSQL packages off the pinned image.
+# Drop this step once the pinned digest carries them (the build then upgrades nothing).
+RUN set -eux; \
+	apt-get update; \
+	apt-get install -y --no-install-recommends --only-upgrade \
+		libpam-modules libpam-modules-bin libpam-runtime libpam0g libzstd1 zlib1g zstd; \
+	rm -rf /var/lib/apt/lists/*
 COPY --from=gosu /gosu /usr/local/bin/gosu
 RUN gosu nobody true
