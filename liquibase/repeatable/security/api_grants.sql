@@ -7,6 +7,12 @@
 -- API_lib. Since MAIR-556 the API tests run their queries as these roles, so a
 -- missing grant fails the API's CI.
 --
+-- `mairie360_api` is the role of the single business API, which serves the routes of the five
+-- former per-domain APIs: it holds exactly what their roles held, and nothing those roles did not
+-- have. `auth_api` is the role of the authentication API (sign-in, second factor, passkey
+-- sign-in, password reset, refresh, logout): it only reaches accounts, sessions and second
+-- factors, column by column, and no business table.
+--
 -- This file is the single source of truth: it first revokes everything the
 -- API roles hold in `public`, then grants again, and runs on every update so
 -- tables recreated by a release get their grants back. A new table is NOT
@@ -27,7 +33,7 @@ DECLARE
     v_role TEXT;
 BEGIN
     FOREACH v_role IN ARRAY ARRAY['core_api', 'project_api', 'calendar_api', 'message_api', 'elearning_api',
-                                  'compliance_api']
+                                  'compliance_api', 'mairie360_api', 'auth_api']
     LOOP
         -- ALL TABLES covers views too, and revoking a table privilege also
         -- revokes the matching column privileges.
@@ -47,143 +53,184 @@ $$;
 -- is_user_active_by_id reads `id` and `is_archived` (MAIR-531); `email` stays readable by every
 -- API role (it answered 42501 outside core_api before MAIR-556).
 GRANT SELECT (id, email, is_archived) ON users
-    TO core_api, project_api, calendar_api, message_api, elearning_api, compliance_api;
+    TO core_api, project_api, calendar_api, message_api, elearning_api, compliance_api,
+       mairie360_api, auth_api;
 -- check_access() and is_admin() are SECURITY DEFINER, so RightMiddleware /
 -- AdminMiddleware work for every API without reading the RBAC tables.
 -- check_access() writes access_logs, so it is revoked from PUBLIC
 -- (access/fn_check_access.sql) and granted to the API roles only (MAIR-413).
 GRANT EXECUTE ON FUNCTION check_access(INT, VARCHAR, VARCHAR, INT)
-    TO core_api, project_api, calendar_api, message_api, elearning_api, compliance_api;
+    TO core_api, project_api, calendar_api, message_api, elearning_api, compliance_api,
+       mairie360_api;
 -- JWT middleware (MAIR-772, MAIR-773): the state of a session when its Redis key is missing, and the report of a
 -- suspicious use of a session. SECURITY DEFINER: no API but core_api reads `sessions`.
 GRANT EXECUTE ON FUNCTION session_state(UUID, INT),
     report_suspicious_session_use(UUID, INT, TEXT, INET, TEXT)
-    TO core_api, project_api, calendar_api, message_api, elearning_api, compliance_api;
+    TO core_api, project_api, calendar_api, message_api, elearning_api, compliance_api,
+       mairie360_api, auth_api;
 
 -- ---------------------------------------------------------------------------
 -- core_api: users, auth, sessions, roles, groups, RBAC and ACL
 -- ---------------------------------------------------------------------------
 -- Users are never hard-deleted: archiving goes through UPDATE or v_users_active.
-GRANT SELECT, INSERT, UPDATE ON users TO core_api;
-GRANT SELECT, DELETE ON v_users_active TO core_api;
-GRANT SELECT ON v_users_archived TO core_api;
-GRANT SELECT, INSERT, UPDATE, DELETE ON user_preferences, user_notification_settings TO core_api;
+GRANT SELECT, INSERT, UPDATE ON users TO core_api, mairie360_api;
+GRANT SELECT, DELETE ON v_users_active TO core_api, mairie360_api;
+GRANT SELECT ON v_users_archived TO core_api, mairie360_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_preferences, user_notification_settings TO core_api, mairie360_api;
 
 -- Second factor (MAIR-805): TOTP secret (sealed by Core) and hashed backup codes, Core's business only.
 -- Rows are deleted when the 2FA is disabled or reset by an administrator.
-GRANT SELECT, INSERT, UPDATE, DELETE ON user_totp, user_backup_codes TO core_api;
-GRANT SELECT, INSERT, UPDATE, DELETE ON user_passkeys TO core_api;
-GRANT USAGE, SELECT ON SEQUENCE user_passkeys_id_seq TO core_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_totp, user_backup_codes TO core_api, mairie360_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_passkeys TO core_api, mairie360_api;
+GRANT USAGE, SELECT ON SEQUENCE user_passkeys_id_seq TO core_api, mairie360_api;
 
 -- Two-factor policy of the instance (MAIR-808): the single row is read and updated by Core, never
 -- inserted or deleted. Its audit log has no API privilege: a SECURITY DEFINER trigger writes it.
-GRANT SELECT, UPDATE ON two_factor_policy TO core_api;
+GRANT SELECT, UPDATE ON two_factor_policy TO core_api, mairie360_api;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON sessions TO core_api;
-GRANT SELECT ON v_sessions, session_settings TO core_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON sessions TO core_api, mairie360_api;
+GRANT SELECT ON v_sessions, session_settings TO core_api, mairie360_api;
 -- Stolen-session alerts (MAIR-773): queued by report_suspicious_session_use(), sent by Core (sent_at, attempts,
 -- last_error) and closed by the agent (acknowledged_at). The session log is read for the administration.
-GRANT SELECT, UPDATE ON session_security_alerts TO core_api;
+GRANT SELECT, UPDATE ON session_security_alerts TO core_api, mairie360_api;
 -- Reuse of a replaced refresh token: SECURITY DEFINER, core_api has no access to
 -- session_replaced_refresh_tokens.
-GRANT EXECUTE ON FUNCTION report_refresh_token_reuse(TEXT, INT, INET, TEXT) TO core_api;
-GRANT SELECT ON connection_logs TO core_api;
+GRANT EXECUTE ON FUNCTION report_refresh_token_reuse(TEXT, INT, INET, TEXT) TO core_api, mairie360_api;
+GRANT SELECT ON connection_logs TO core_api, mairie360_api;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON roles, user_roles TO core_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON roles, user_roles TO core_api, mairie360_api;
 -- Modules a role opens (MAIR-916) and the services of the mairie (MAIR-923), Core's business only.
-GRANT SELECT, INSERT, UPDATE, DELETE ON role_modules, services TO core_api;
-GRANT SELECT, INSERT, UPDATE, DELETE ON groups, group_members TO core_api;
-GRANT SELECT, INSERT, UPDATE, DELETE ON access_control TO core_api;
-GRANT SELECT ON resources, permissions, rights TO core_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON role_modules, services TO core_api, mairie360_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON groups, group_members TO core_api, mairie360_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON access_control TO core_api, mairie360_api;
+GRANT SELECT ON resources, permissions, rights TO core_api, mairie360_api;
 GRANT SELECT ON v_securable_users, v_securable_roles, v_securable_sessions,
-    v_securable_session_settings, v_securable_groups TO core_api;
+    v_securable_session_settings, v_securable_groups TO core_api, mairie360_api;
 
 -- IsOwnerQueryView reads `owner_id` of any securable resource before an ACL
 -- is granted on it; `events` is the only one outside core's domain.
-GRANT SELECT (id, owner_id) ON events TO core_api;
+GRANT SELECT (id, owner_id) ON events TO core_api, mairie360_api;
 -- Number of projects of each group on the administration cards (MAIR-923 F20): read only.
-GRANT SELECT (group_id) ON project_groups TO core_api;
+GRANT SELECT (group_id) ON project_groups TO core_api, mairie360_api;
 
 -- Erasure and export of a user's data (MAIR-289): SECURITY DEFINER, they touch every domain.
-GRANT EXECUTE ON FUNCTION anonymize_user(INT), export_user_data(INT) TO core_api;
+GRANT EXECUTE ON FUNCTION anonymize_user(INT), export_user_data(INT) TO core_api, mairie360_api;
 
 -- ---------------------------------------------------------------------------
 -- project_api: projects and tasks
 -- ---------------------------------------------------------------------------
 GRANT SELECT, INSERT, UPDATE, DELETE ON projects, project_members, tasks, task_comments,
-    task_assignees TO project_api;
+    task_assignees TO project_api, mairie360_api;
 -- Statuses of each project and the project templates they are copied from (MAIR-566).
 GRANT SELECT, INSERT, UPDATE, DELETE ON project_task_statuses, project_templates,
-    project_template_statuses TO project_api;
+    project_template_statuses TO project_api, mairie360_api;
 -- Written only by the SECURITY DEFINER fn_log_task_change() trigger (MAIR-393).
-GRANT SELECT ON task_history TO project_api;
+GRANT SELECT ON task_history TO project_api, mairie360_api;
 -- Projects V2 (epic MAIR-822): milestones (MAIR-1086) and comments (MAIR-1089) of a project.
-GRANT SELECT, INSERT, UPDATE, DELETE ON project_milestones, project_comments TO project_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON project_milestones, project_comments TO project_api, mairie360_api;
 
 -- Author names, manager roles and team (group) visibility.
-GRANT SELECT (first_name, last_name) ON users TO project_api;
-GRANT SELECT ON roles, user_roles, group_members TO project_api;
+GRANT SELECT (first_name, last_name) ON users TO project_api, mairie360_api;
+GRANT SELECT ON roles, user_roles, group_members TO project_api, mairie360_api;
 -- Groups linked to a project (their members see it): existence check and names.
-GRANT SELECT, INSERT, DELETE ON project_groups TO project_api;
-GRANT SELECT (id, name) ON groups TO project_api;
+GRANT SELECT, INSERT, DELETE ON project_groups TO project_api, mairie360_api;
+GRANT SELECT (id, name) ON groups TO project_api, mairie360_api;
 
 -- ---------------------------------------------------------------------------
 -- calendar_api: events and recurrences
 -- ---------------------------------------------------------------------------
 GRANT SELECT, INSERT, UPDATE, DELETE ON events, event_members, recurrence_rules,
-    recurrence_members, user_calendar_params TO calendar_api;
-GRANT SELECT ON v_securable_events TO calendar_api;
+    recurrence_members, user_calendar_params TO calendar_api, mairie360_api;
+GRANT SELECT ON v_securable_events TO calendar_api, mairie360_api;
 
 -- Manager roles and shared groups (member validation reads `id` and
 -- `is_archived`, granted to every API above).
-GRANT SELECT ON roles, user_roles, group_members TO calendar_api;
+GRANT SELECT ON roles, user_roles, group_members TO calendar_api, mairie360_api;
 
 -- ---------------------------------------------------------------------------
 -- message_api: conversations and messages
 -- ---------------------------------------------------------------------------
 GRANT SELECT, INSERT, UPDATE, DELETE ON conversations, conversation_members,
     messages, unread_counters, conversation_read_cursors, message_mentions,
-    message_business_links TO message_api;
+    message_business_links TO message_api, mairie360_api;
 -- Messaging V2 (MAIR-1155): reactions (idempotent through their key, no UPDATE) and group mentions
 -- (replaced as a whole when a message is edited).
-GRANT SELECT, INSERT, DELETE ON message_reactions, message_group_mentions TO message_api;
+GRANT SELECT, INSERT, DELETE ON message_reactions, message_group_mentions TO message_api, mairie360_api;
 
 -- Group conversations notify every member of the group
 -- (fn_auto_increment_unread_counter).
-GRANT SELECT ON group_members TO message_api;
+GRANT SELECT ON group_members TO message_api, mairie360_api;
 -- Group mentions (MAIR-1155): the suggestions list the groups of the members by name, and a mention
 -- is checked against them.
-GRANT SELECT (id, name) ON groups TO message_api;
+GRANT SELECT (id, name) ON groups TO message_api, mairie360_api;
 
 -- The chat list, the chat header and the member list show the members' names (MAIR-507).
-GRANT SELECT (first_name, last_name) ON users TO message_api;
+GRANT SELECT (first_name, last_name) ON users TO message_api, mairie360_api;
 
 -- Moderation by administrators (MAIR-394): the log is append-only for the API.
-GRANT INSERT ON messaging_moderation_log TO message_api;
+GRANT INSERT ON messaging_moderation_log TO message_api, mairie360_api;
 
 -- Links of a message (MAIR-1166): the pages of the Projects and Calendar fronts are addressed by
 -- `?project=<id>&task=<id>` and `?date=<day>&event=<id>`, so a task link carries its project and an
 -- event link its start. Only these columns: the titles and the rest stay with their own API.
-GRANT SELECT (id, project_id) ON tasks TO message_api;
-GRANT SELECT (id, start_date) ON events TO message_api;
+GRANT SELECT (id, project_id) ON tasks TO message_api, mairie360_api;
+GRANT SELECT (id, start_date) ON events TO message_api, mairie360_api;
 -- A project or task link is allowed when its project is visible to the author, the rule of
 -- Project_API (MAIR-1166): the function reads the RBAC and project tables itself (SECURITY DEFINER).
-GRANT EXECUTE ON FUNCTION project_visible_to_user(INT, INT) TO message_api;
+GRANT EXECUTE ON FUNCTION project_visible_to_user(INT, INT) TO message_api, mairie360_api;
 
 -- ---------------------------------------------------------------------------
 -- elearning_api: courses and learner progress
 -- ---------------------------------------------------------------------------
 GRANT SELECT, INSERT, UPDATE, DELETE ON courses, course_modules, course_attachments,
-    course_ratings, user_courses, user_modules, user_content_progress TO elearning_api;
+    course_ratings, user_courses, user_modules, user_content_progress TO elearning_api, mairie360_api;
 
 -- Reminders of a mandatory course (MAIR-1150): written by an administrator, read by the agent.
-GRANT SELECT, INSERT ON course_reminders TO elearning_api;
+GRANT SELECT, INSERT ON course_reminders TO elearning_api, mairie360_api;
 -- Yearly training goal of the instance (MAIR-1144): read by every agent, changed by an administrator.
-GRANT SELECT, UPDATE ON elearning_settings TO elearning_api;
+GRANT SELECT, UPDATE ON elearning_settings TO elearning_api, mairie360_api;
 
 -- Learner list for the admin screens, and the participation per service of the mairie (MAIR-1150).
-GRANT SELECT (first_name, last_name, service_id) ON users TO elearning_api;
-GRANT SELECT (id, name) ON services TO elearning_api;
+GRANT SELECT (first_name, last_name, service_id) ON users TO elearning_api, mairie360_api;
+GRANT SELECT (id, name) ON services TO elearning_api, mairie360_api;
+
+-- ---------------------------------------------------------------------------
+-- auth_api: the authentication API (sign-in, second factor, refresh, logout)
+-- ---------------------------------------------------------------------------
+-- Accounts: the credentials and state a sign-in checks, the names and address its e-mails use.
+-- It never creates, archives nor lists accounts, and reads no other profile column.
+GRANT SELECT (password, first_connect, status, first_name, last_name, phone_number, phone_country)
+    ON users TO auth_api;
+-- Password set by a reset, an invitation or the forced change of a first connection, and the
+-- address an agent confirms from the link sent to it.
+GRANT UPDATE (password, first_connect, email) ON users TO auth_api;
+-- Existence of an active account, by id only: the view carries every column of `users`.
+GRANT SELECT (id) ON v_users_active TO auth_api;
+-- Role name written in the session token, and the administrators a stolen-session alert goes to.
+GRANT SELECT (id, name) ON roles TO auth_api;
+GRANT SELECT (user_id, role_id) ON user_roles TO auth_api;
+-- Whether the agent wants an e-mail when a new device signs in.
+GRANT SELECT ON user_notification_settings TO auth_api;
+
+-- Second factor at sign-in and the enrolment the policy makes mandatory: it checks and spends
+-- codes, enrols a first factor and replaces the backup codes. Disabling a factor, renaming or
+-- deleting a passkey and changing the policy belong to the business API.
+GRANT SELECT, INSERT, UPDATE ON user_totp TO auth_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_backup_codes TO auth_api;
+GRANT SELECT, INSERT ON user_passkeys TO auth_api;
+GRANT UPDATE (passkey, last_used_at) ON user_passkeys TO auth_api;
+GRANT USAGE, SELECT ON SEQUENCE user_passkeys_id_seq TO auth_api;
+GRANT SELECT ON two_factor_policy TO auth_api;
+
+-- Sessions: opened at sign-in, rotated by a refresh, closed by a logout or a password change.
+-- Never deleted, and the expiry is computed by the database.
+GRANT SELECT ON sessions, v_sessions TO auth_api;
+GRANT INSERT (id, user_id, token_hash, device_info, ip_address) ON sessions TO auth_api;
+GRANT UPDATE (token_hash, previous_token_hash, rotated_at, revoked_at) ON sessions TO auth_api;
+GRANT EXECUTE ON FUNCTION report_refresh_token_reuse(TEXT, INT, INET, TEXT) TO auth_api;
+-- Stolen-session alerts: it sends the queued ones and records the delivery.
+GRANT SELECT ON session_security_alerts TO auth_api;
+GRANT UPDATE (attempts, last_attempt_at, sent_at, last_error) ON session_security_alerts TO auth_api;
 
 -- ---------------------------------------------------------------------------
 -- compliance_api: the per-instance compliance service (MAIR-498)
@@ -220,7 +267,7 @@ BEGIN
         WHERE tbl.relnamespace = 'public'::regnamespace
           AND tbl.relkind IN ('r', 'p')
           AND r.rolname IN ('core_api', 'project_api', 'calendar_api', 'message_api', 'elearning_api',
-                            'compliance_api')
+                            'compliance_api', 'mairie360_api', 'auth_api')
           AND has_table_privilege(r.rolname, tbl.oid, 'INSERT')
     LOOP
         EXECUTE format('GRANT USAGE ON SEQUENCE %s TO %I', v_seq.seq_name, v_seq.rolname);

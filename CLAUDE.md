@@ -670,6 +670,15 @@ Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
   seeded with `-Dallow_template_admin=true` (both compose files here; e2e and the
   API/BFF test stacks must pass it too). Without credentials nor that flag the
   migration fails while `id = 1` is missing or still the template account.
+- **Roles of the two APIs of the merged platform.** `mairie360_api` (the single business API) and
+  `auth_api` (the authentication API) are created next to the per-API roles below, which stay until
+  nothing connects with them. `mairie360_api` holds exactly what the five former roles held
+  (`api_grants.sql` names it on each of their grants; `tests/68_mair_1239_api_roles_test.sql`
+  compares the sets). `auth_api` only reaches accounts, sessions and second factors, column by
+  column: it reads the credentials and state a sign-in checks, updates `users (password,
+  first_connect, email)`, inserts and rotates / revokes sessions, and has no privilege on a
+  business table, on `check_access()` nor on account management. A new query of the
+  authentication API needs its grant in the `auth_api` section, and test 68 pins the matrix.
 - **Sessions** have server-computed expiration and archive/logout triggers
   (`repeatable/sessions/*`, `auth/fn_logout_on_archive.sql`).
 - **Per-API Postgres roles (MAIR-114).** `core_api`, `project_api`,

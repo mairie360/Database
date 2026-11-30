@@ -1,7 +1,7 @@
 -- Checks the database produced by run.sh: baseline release + seed.sql, then
 -- HEAD applied on top of it (MAIR-413).
 BEGIN;
-SELECT plan(51);
+SELECT plan(53);
 
 ---
 --- Admin account
@@ -312,6 +312,27 @@ SELECT results_eq(
     $$SELECT onboarding_completed FROM user_preferences WHERE user_id = 100$$,
     $$VALUES (NULL::BOOLEAN)$$,
     'mair-1176-01 keeps the existing preferences row, with the tour not done'
+);
+
+---
+--- Roles of the business API and of the authentication API (MAIR-1239)
+---
+
+SELECT is(
+    (SELECT count(*)::INT FROM pg_authid
+     WHERE rolname IN ('mairie360_api', 'auth_api') AND rolcanlogin AND NOT rolsuper
+       AND rolpassword LIKE 'SCRAM-SHA-256$%'),
+    2,
+    'MAIR-1239: mairie360_api and auth_api are created with their password on the upgraded database'
+);
+
+SELECT ok(
+    has_table_privilege('mairie360_api', 'projects', 'SELECT')
+    AND has_column_privilege('auth_api', 'users', 'password', 'SELECT')
+    AND NOT has_any_column_privilege('auth_api', 'projects', 'SELECT')
+    AND (SELECT count(*) = 5 FROM pg_roles
+         WHERE rolname IN ('core_api', 'project_api', 'calendar_api', 'message_api', 'elearning_api')),
+    'MAIR-1239: both roles get their privileges, and the roles of the former APIs are still there'
 );
 
 SELECT * FROM finish();
