@@ -225,6 +225,9 @@ GRANT SELECT ON two_factor_policy TO auth_api;
 -- Sessions: opened at sign-in, rotated by a refresh, closed by a logout or a password change.
 -- Never deleted, and the expiry is computed by the database.
 GRANT SELECT ON sessions, v_sessions TO auth_api;
+-- The expiry is set by a trigger that runs with the caller's rights and reads the session
+-- duration of the instance.
+GRANT SELECT ON session_settings TO auth_api;
 GRANT INSERT (id, user_id, token_hash, device_info, ip_address) ON sessions TO auth_api;
 GRANT UPDATE (token_hash, previous_token_hash, rotated_at, revoked_at) ON sessions TO auth_api;
 GRANT EXECUTE ON FUNCTION report_refresh_token_reuse(TEXT, INT, INET, TEXT) TO auth_api;

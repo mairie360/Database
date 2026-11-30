@@ -110,19 +110,18 @@ SELECT is(
 ---
 
 -- Test 7
-SELECT results_eq(
+SELECT set_eq(
     $$SELECT * FROM pg_temp.reachable_by('auth_api', 'SELECT', 'SELECT')$$,
-    $$VALUES ('roles'), ('session_security_alerts'), ('sessions'), ('two_factor_policy'),
-             ('user_backup_codes'), ('user_notification_settings'), ('user_passkeys'), ('user_roles'),
-             ('user_totp'), ('users'), ('v_sessions'), ('v_users_active')$$,
+    ARRAY['roles', 'session_security_alerts', 'session_settings', 'sessions', 'two_factor_policy',
+          'user_backup_codes', 'user_notification_settings', 'user_passkeys', 'user_roles',
+          'user_totp', 'users', 'v_sessions', 'v_users_active'],
     'auth_api reads accounts, sessions and second factors, and nothing else'
 );
 
 -- Test 8
-SELECT results_eq(
+SELECT set_eq(
     $$SELECT * FROM pg_temp.reachable_by('auth_api', 'INSERT, UPDATE, DELETE, TRUNCATE', 'INSERT, UPDATE')$$,
-    $$VALUES ('session_security_alerts'), ('sessions'), ('user_backup_codes'), ('user_passkeys'),
-             ('user_totp'), ('users')$$,
+    ARRAY['session_security_alerts', 'sessions', 'user_backup_codes', 'user_passkeys', 'user_totp', 'users'],
     'auth_api writes sessions, second factors and the account credentials, and nothing else'
 );
 
