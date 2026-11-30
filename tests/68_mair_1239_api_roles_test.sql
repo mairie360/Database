@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(49);
+SELECT plan(50);
 
 -- MAIR-1239: `mairie360_api` (the single business API) and `auth_api` (the authentication API),
 -- security/api_roles.sql and security/api_grants.sql. A role only reaches its own perimeter.
@@ -484,6 +484,11 @@ SELECT is(
     'auth_api cannot change the policy, remove a factor or a passkey, delete or extend a session, nor read the session log'
 );
 
+INSERT INTO user_passkeys (id, user_id, credential_id, passkey, label)
+VALUES (3000, 3000, '\x4d4149522d313233392d6b6579', '{}'::JSONB, 'Laptop');
+INSERT INTO session_security_alerts (id, session_id, user_id, level)
+VALUES (3000, gen_random_uuid(), 3000, 'certain');
+
 -- Test 27: what the sign-in screens let an agent do on their own account (rename a passkey,
 -- close the alert shown to them), and nothing else of those rows
 SELECT is(
@@ -499,7 +504,18 @@ SELECT is(
     'auth_api renames a passkey and acknowledges an alert, and changes nothing else of them'
 );
 
--- Test 28
+-- Test 28: the two writes reached the rows, and the refused ones left them as they were
+SELECT results_eq(
+    $$SELECT p.label::TEXT, p.user_id, a.acknowledged_at IS NOT NULL, a.level, a.user_id
+      FROM user_passkeys p, session_security_alerts a WHERE p.id = 3000 AND a.id = 3000$$,
+    $$VALUES ('Renamed', 3000, TRUE, 'certain', 3000)$$,
+    'the passkey is renamed and the alert acknowledged, their owner and level unchanged'
+);
+
+DELETE FROM user_passkeys WHERE id = 3000;
+DELETE FROM session_security_alerts WHERE id = 3000;
+
+-- Test 29
 SELECT is(
     pg_temp.run_as('auth_api', $$SELECT check_access(3000, 'groups', 'read', 3000)$$),
     '42501',
@@ -510,7 +526,7 @@ SELECT is(
 --- 6. AUTH_API: THE JOURNEY OF AN AGENT, FROM THE FIRST SIGN-IN TO THE LOGOUT
 ---
 
--- Test 29: the credentials a sign-in checks
+-- Test 30: the credentials a sign-in checks
 SELECT is(
     pg_temp.run_as('auth_api',
         $$SELECT id, password, first_connect FROM users
@@ -520,7 +536,7 @@ SELECT is(
     'auth_api reads the credentials of the account that signs in'
 );
 
--- Test 30: the role of the token, the policy and the factors of the account
+-- Test 31: the role of the token, the policy and the factors of the account
 SELECT is(
     pg_temp.run_as('auth_api',
         $$SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = 3000$$)
@@ -531,7 +547,7 @@ SELECT is(
     'auth_api reads the role, the second-factor policy, the factors and the alert setting of the account'
 );
 
--- Test 31: forced password change of the first connection (the row is locked first)
+-- Test 32: forced password change of the first connection (the row is locked first)
 SELECT is(
     pg_temp.run_as('auth_api', $$SELECT 1 FROM users WHERE id = 3000 FOR UPDATE$$)
         || ' ' || pg_temp.run_as('auth_api',
@@ -542,14 +558,14 @@ SELECT is(
     'auth_api sets the password chosen at the first connection'
 );
 
--- Test 32
+-- Test 33
 SELECT is(
     (SELECT first_connect::TEXT || ' ' || (password LIKE '%bmV3aGFzaA')::TEXT FROM users WHERE id = 3000),
     'false true',
     'The new password is stored and the first-connection flag is cleared'
 );
 
--- Test 33: the session, whose connection log is written by a SECURITY DEFINER trigger
+-- Test 34: the session, whose connection log is written by a SECURITY DEFINER trigger
 SELECT is(
     pg_temp.run_as('auth_api',
         $$INSERT INTO sessions (user_id, token_hash, device_info, ip_address)
@@ -558,13 +574,13 @@ SELECT is(
     'auth_api opens a session'
 );
 
--- Test 34
+-- Test 35
 SELECT ok(
     (SELECT expires_at > now() FROM sessions WHERE token_hash = 'mair-1239-token'),
     'The expiry of the session was computed by the database'
 );
 
--- Test 35: refresh
+-- Test 36: refresh
 SELECT is(
     pg_temp.run_as('auth_api',
         $$UPDATE sessions SET previous_token_hash = token_hash, token_hash = 'mair-1239-rotated', rotated_at = now()
@@ -575,7 +591,7 @@ SELECT is(
     'auth_api rotates the refresh token of the session'
 );
 
--- Test 36: logout
+-- Test 37: logout
 SELECT is(
     pg_temp.run_as('auth_api',
         $$UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()) WHERE token_hash = 'mair-1239-rotated'$$),
@@ -583,7 +599,7 @@ SELECT is(
     'auth_api revokes the session at logout'
 );
 
--- Test 37
+-- Test 38
 SELECT is(
     (SELECT (revoked_at IS NULL)::TEXT || ' ' || previous_token_hash FROM sessions WHERE token_hash = 'mair-1239-rotated'),
     'false mair-1239-token',
