@@ -230,12 +230,13 @@ GRANT SELECT (user_id, role_id) ON user_roles TO auth_api;
 GRANT SELECT ON user_notification_settings TO auth_api;
 
 -- Second factor at sign-in and the enrolment the policy makes mandatory: it checks and spends
--- codes, enrols a first factor and replaces the backup codes. Disabling a factor, renaming or
--- deleting a passkey and changing the policy belong to the business API.
+-- codes, enrols a first factor, replaces the backup codes, and lets an agent add and rename a
+-- passkey from the sign-in screens. Disabling a factor, deleting a passkey and changing the
+-- policy belong to the business API.
 GRANT SELECT, INSERT, UPDATE ON user_totp TO auth_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON user_backup_codes TO auth_api;
 GRANT SELECT, INSERT ON user_passkeys TO auth_api;
-GRANT UPDATE (passkey, last_used_at) ON user_passkeys TO auth_api;
+GRANT UPDATE (passkey, last_used_at, label) ON user_passkeys TO auth_api;
 GRANT USAGE, SELECT ON SEQUENCE user_passkeys_id_seq TO auth_api;
 GRANT SELECT ON two_factor_policy TO auth_api;
 
@@ -248,9 +249,10 @@ GRANT UPDATE (token_hash, previous_token_hash, rotated_at, revoked_at) ON sessio
 -- duration of the instance.
 GRANT SELECT ON session_settings TO auth_api;
 GRANT EXECUTE ON FUNCTION report_refresh_token_reuse(TEXT, INT, INET, TEXT) TO auth_api;
--- Stolen-session alerts: it sends the queued ones and records the delivery.
+-- Stolen-session alerts: it sends the queued ones and records the delivery, and the agent it
+-- shows one to at sign-in acknowledges it there.
 GRANT SELECT ON session_security_alerts TO auth_api;
-GRANT UPDATE (attempts, last_attempt_at, sent_at, last_error) ON session_security_alerts TO auth_api;
+GRANT UPDATE (attempts, last_attempt_at, sent_at, last_error, acknowledged_at) ON session_security_alerts TO auth_api;
 
 -- ---------------------------------------------------------------------------
 -- mairie360_api: the single business API (accounts, groups, roles, projects, calendar,
