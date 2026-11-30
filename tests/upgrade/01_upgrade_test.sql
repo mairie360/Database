@@ -331,6 +331,7 @@ SELECT ok(
     AND has_column_privilege('auth_api', 'users', 'password', 'SELECT')
     AND NOT has_column_privilege('mairie360_api', 'users', 'password', 'SELECT')
     AND NOT has_table_privilege('mairie360_api', 'sessions', 'INSERT, DELETE')
+    AND NOT has_any_column_privilege('mairie360_api', 'sessions', 'INSERT')
     AND NOT has_any_column_privilege('auth_api', 'projects', 'SELECT')
     AND (SELECT count(*) = 5 FROM pg_roles
          WHERE rolname IN ('core_api', 'project_api', 'calendar_api', 'message_api', 'elearning_api')),

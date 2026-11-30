@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(47);
+SELECT plan(48);
 
 -- MAIR-1239: `mairie360_api` (the single business API) and `auth_api` (the authentication API),
 -- security/api_roles.sql and security/api_grants.sql. A role only reaches its own perimeter.
@@ -340,28 +340,35 @@ SELECT is_empty(
     'Neither role has a privilege on a partition'
 );
 
--- Tests 20-21: sequences, exactly those of the tables each role inserts into
+-- Tests 20-21: sequences. Each role may draw a value (USAGE) from the sequences of the tables it
+-- inserts into, reads (SELECT) the one sequence whose value its statement returns, and may reset
+-- (UPDATE) none. The three privileges are compared one by one, not as "any of them".
 SELECT set_eq(
-    format($$SELECT c.relname::TEXT FROM pg_class c
+    format($$SELECT c.relname::TEXT, p.privilege
+             FROM pg_class c
+             CROSS JOIN unnest(ARRAY['USAGE', 'SELECT', 'UPDATE']) AS p(privilege)
              WHERE c.relnamespace = 'public'::regnamespace
                AND CASE WHEN c.relkind = 'S'
-                        THEN has_sequence_privilege(%L, c.oid, 'USAGE, SELECT, UPDATE') ELSE FALSE END$$, r.role),
-    format($$SELECT s.relname::TEXT FROM pg_class s
+                        THEN has_sequence_privilege(%L, c.oid, p.privilege) ELSE FALSE END$$, r.role),
+    format($$SELECT s.relname::TEXT, 'USAGE' FROM pg_class s
              JOIN pg_depend d ON d.objid = s.oid AND d.classid = 'pg_class'::regclass
                              AND d.refclassid = 'pg_class'::regclass AND d.deptype IN ('a', 'i')
              JOIN pg_class t ON t.oid = d.refobjid
              WHERE s.relkind = 'S'
                AND t.relname IN (SELECT relation FROM matrix WHERE role = %L AND privilege = 'INSERT'
-                                                               AND columns = '*')$$, r.role),
-    format('%s uses the sequences of the tables it inserts into, and no other', r.role)
+                                                               AND columns = '*')
+             UNION ALL
+             SELECT 'user_passkeys_id_seq', 'SELECT'$$, r.role),
+    format('%s holds exactly these sequence privileges', r.role)
 )
 FROM (VALUES (1, 'auth_api'), (2, 'mairie360_api')) AS r(n, role)
 ORDER BY r.n;
 
 -- Tests 22-23: functions that run with their owner's rights (SECURITY DEFINER) are the only way
--- around the matrix: each role calls exactly these (trigger functions cannot be called)
+-- around the matrix: each role calls exactly these, signature by signature (an overload added
+-- later is a new entry point; trigger functions cannot be called)
 SELECT set_eq(
-    format($$SELECT p.proname::TEXT FROM pg_proc p
+    format($$SELECT p.oid::regprocedure::TEXT FROM pg_proc p
              WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef
                AND p.prorettype <> 'trigger'::regtype
                AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
@@ -370,10 +377,15 @@ SELECT set_eq(
     format('%s calls exactly these SECURITY DEFINER functions', r.role)
 )
 FROM (VALUES
-    (1, 'auth_api', ARRAY['is_admin', 'session_state', 'report_suspicious_session_use',
-                          'report_refresh_token_reuse']),
-    (2, 'mairie360_api', ARRAY['is_admin', 'check_access', 'session_state', 'report_suspicious_session_use',
-                               'anonymize_user', 'export_user_data', 'project_visible_to_user'])
+    (1, 'auth_api', ARRAY['is_admin(integer)', 'session_state(uuid,integer)',
+                          'report_suspicious_session_use(uuid,integer,text,inet,text)',
+                          'report_refresh_token_reuse(text,integer,inet,text)']),
+    (2, 'mairie360_api', ARRAY['is_admin(integer)',
+                               'check_access(integer,character varying,character varying,integer)',
+                               'session_state(uuid,integer)',
+                               'report_suspicious_session_use(uuid,integer,text,inet,text)',
+                               'anonymize_user(integer)', 'export_user_data(integer)',
+                               'project_visible_to_user(integer,integer)'])
 ) AS r(n, role, functions)
 ORDER BY r.n;
 
@@ -624,6 +636,18 @@ SELECT is(
                   (5, $$DELETE FROM sessions WHERE user_id = 3000$$)) AS q(n, sql)),
     'ok ok 42501 42501 42501 42501 42501',
     'mairie360_api lists and revokes sessions, and cannot forge, steal, extend, move nor delete one'
+);
+
+-- Test: a revoked session stays revoked: both roles may write the date, neither can clear or move it
+SELECT is(
+    pg_temp.run_as('mairie360_api', $$UPDATE sessions SET revoked_at = NULL WHERE user_id = 3000$$)
+        || ' ' || pg_temp.run_as('auth_api', $$UPDATE sessions SET revoked_at = NULL WHERE user_id = 3000$$)
+        || ' ' || pg_temp.run_as('auth_api', $$UPDATE sessions SET revoked_at = now() + interval '1 day' WHERE user_id = 3000$$)
+        || ' ' || (SELECT count(*) FILTER (WHERE revoked_at IS NULL OR revoked_at > now()) || '/' || count(*)
+                   FROM sessions WHERE user_id = 3000)
+        || ' ' || (SELECT count(*) FROM v_sessions WHERE user_id = 3000 AND is_active),
+    'ok ok ok 0/1 0',
+    'A revoked session cannot be reopened nor have its revocation moved, by either role'
 );
 
 -- Test: second factors and the policy are managed from its pages; the alerts are only closed

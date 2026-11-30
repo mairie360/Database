@@ -682,9 +682,13 @@ Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
   never opens, rotates nor deletes a session (it only sets `revoked_at`), and only closes a
   stolen-session alert. `tests/68_mair_1239_api_roles_test.sql` runs, as each role, one statement
   per privilege on every column of every relation of `public` and compares what passes with a
-  matrix written in the test: **a new table, column or grant for one of these roles must be added
-  to that matrix**, or the suite fails. It also pins their sequences and the `SECURITY DEFINER`
-  functions they may call. `api_grants.sql` now also revokes the function privileges of the API
+  matrix written in the test: **a new table or grant for one of these roles must be added to that
+  matrix**, or the suite fails. Mind the wildcard entries (`*`, `* but password`): a column added
+  to a table a role reaches as a whole is granted and expected at once, so the suite passes
+  without a matrix edit. Decide for each role whether it may read and write the new column, and
+  turn the entry into an explicit list when it may not (as for `users.password`). It also pins their sequences and the `SECURITY DEFINER`
+  functions they may call, signature by signature. Several roles may write `sessions.revoked_at`;
+  `tr_00_keep_session_revocation` keeps the first date, so none of them can reopen a session. `api_grants.sql` now also revokes the function privileges of the API
   roles before it grants them again.
 - **Sessions** have server-computed expiration and archive/logout triggers
   (`repeatable/sessions/*`, `auth/fn_logout_on_archive.sql`).
