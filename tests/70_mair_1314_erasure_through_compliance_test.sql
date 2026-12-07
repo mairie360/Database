@@ -1,7 +1,7 @@
 BEGIN;
 SELECT plan(11);
 
--- MAIR-1314: the erasure of an agent goes through the compliance service. The database gives it a
+-- The erasure of an agent goes through the compliance service. The database gives it a
 -- read-only pre-check of anonymize_user() (fn_erasure_refusal), the archived accounts past their
 -- retention by id (fn_archived_overdue_users) and a terminal `refused` state of the erasure steps;
 -- the retention run no longer anonymizes archived accounts itself.

@@ -212,7 +212,7 @@ SELECT is((SELECT retention_period FROM retention_policies WHERE table_name = 'u
           'archived accounts are anonymized after 1 year by default, read from retention_policies');
 
 -- Tests 21-22: the retention run leaves them to the compliance service, which reads the old
--- archive only from fn_archived_overdue_users() (MAIR-1314).
+-- archive only from fn_archived_overdue_users().
 SELECT is(
     (SELECT count(*)::INT FROM fn_apply_retention_policies() WHERE table_name = 'users'),
     0,
