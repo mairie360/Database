@@ -43,6 +43,17 @@
             relativeToChangelogFile="true"
         /></rollback></changeSet>
 
+    <!-- connection_logs deleted past its retention period instead of a cold storage never applied. -->
+    <changeSet id="mair-1316-01" author="dev"><sqlFile
+            path="04__connection_logs_delete.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="04__connection_logs_delete.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
     <changeSet id="tag-v4.1.0" author="dev"><tagDatabase tag="v4.1.0"/></changeSet>
 
 </databaseChangeLog>
