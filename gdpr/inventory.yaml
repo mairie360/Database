@@ -475,7 +475,7 @@ tables:
       first_name: {category: identity, erasure: anonymize, visibility: directory}
       last_name: {category: identity, erasure: anonymize, visibility: directory}
       email: {category: contact, erasure: anonymize, visibility: directory}
-      password: {category: credentials, erasure: anonymize, visibility: internal, audit_log: false}
+      password: {category: credentials, erasure: anonymize, visibility: internal, audit_log: false, note: "argon2id hash only: the legacy plaintext values were cleared and the hash guard validated (MAIR-1291)"}
       phone_number: {category: contact, erasure: anonymize, visibility: directory, note: "GET /user/{id} returns it to every agent: to decide with the mairie (MAIR-288, MAIR-292)"}
       phone_country: {category: contact, erasure: anonymize, visibility: directory}
       photo: {category: identity, erasure: anonymize, visibility: internal, audit_log: false}
@@ -515,6 +515,14 @@ redis:
   "core-api:{token}/email_change_request": {personal: true, category: contact, max_ttl_seconds: 3600, note: "new e-mail address waiting for its confirmation link, with the user id"}
   "core-api:{user_id}/email_change_token": {personal: true, category: credentials, max_ttl_seconds: 3600, note: "token of the pending e-mail change of an account (one per account)"}
   "core-api:{token}/email_change_spent": {personal: false, max_ttl_seconds: 3600, note: "marker of a spent e-mail change token, holds no data"}
+  # Authentication API (REDIS_KEY_PREFIX mairie360-api, shared with the business API). Codes and tokens are
+  # never written in a key name: the session hand-over code and the rate-limit key are SHA-256 hashes.
+  "mairie360-api:session_handoff/{code_sha256}": {personal: true, category: credentials, max_ttl_seconds: 60, note: "session handed from Login to the business front: access JWT and refresh token, read once by POST /auth/exchange"}
+  "mairie360-api:session_handoff_spent/{code_sha256}": {personal: false, max_ttl_seconds: 60, note: "marker of an exchanged hand-over code, holds no data"}
+  "mairie360-api:{email}/reset_link_current": {personal: true, category: credentials, max_ttl_seconds: 604800, note: "the only reset or invitation link an address may still use; the key holds the normalised e-mail"}
+  "mairie360-api:rate_limit:{budget}:{key_sha256}": {personal: true, category: connection, max_ttl_seconds: 3600, note: "request counter of a rate-limit window, per address or account (hashed); TTL = the longest window"}
+  "mairie360-api:2fa_attempts/{token}": {personal: false, max_ttl_seconds: 300, note: "wrong second-factor codes of a pending sign-in, counter only"}
+  "mairie360-api:2fa_setup_attempts/{token}": {personal: false, max_ttl_seconds: 300, note: "wrong codes of a pending second-factor enrolment, counter only"}
   # Same keys on the test stacks, which have no Redis ACL and send them without the role prefix.
   "{email}/forgot_password_token": {personal: true, category: credentials, max_ttl_seconds: 1800, note: "test stacks without Redis ACL (no role prefix)"}
   "{token}/forgot_password_email": {personal: true, category: contact, max_ttl_seconds: 604800, note: "test stacks without Redis ACL (no role prefix)"}
@@ -523,6 +531,12 @@ redis:
   "{token}/email_change_request": {personal: true, category: contact, max_ttl_seconds: 3600, note: "test stacks without Redis ACL (no role prefix)"}
   "{user_id}/email_change_token": {personal: true, category: credentials, max_ttl_seconds: 3600, note: "test stacks without Redis ACL (no role prefix)"}
   "{token}/email_change_spent": {personal: false, max_ttl_seconds: 3600, note: "test stacks without Redis ACL (no role prefix)"}
+  "session_handoff/{code_sha256}": {personal: true, category: credentials, max_ttl_seconds: 60, note: "test stacks without Redis ACL (no role prefix)"}
+  "session_handoff_spent/{code_sha256}": {personal: false, max_ttl_seconds: 60, note: "test stacks without Redis ACL (no role prefix)"}
+  "{email}/reset_link_current": {personal: true, category: credentials, max_ttl_seconds: 604800, note: "test stacks without Redis ACL (no role prefix)"}
+  "rate_limit:{budget}:{key_sha256}": {personal: true, category: connection, max_ttl_seconds: 3600, note: "test stacks without Redis ACL (no role prefix)"}
+  "2fa_attempts/{token}": {personal: false, max_ttl_seconds: 300, note: "test stacks without Redis ACL (no role prefix)"}
+  "2fa_setup_attempts/{token}": {personal: false, max_ttl_seconds: 300, note: "test stacks without Redis ACL (no role prefix)"}
   # Read-through cache of the list routes (mairie360_api_lib smart_db::read_cache, MAIR-524), used
   # by Core (`directory`), Project (`projects`) and Calendar (`calendar`). An entry holds a page of a
   # list for one caller (`u{user_id}`) or for everyone (`shared`); the generation key holds a random
