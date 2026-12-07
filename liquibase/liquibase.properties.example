@@ -1,0 +1,6 @@
+# Copy to liquibase.properties (ignored by git) to run the Liquibase CLI by hand against the local
+# database of docker-compose.yml. The compose files do not read it: they pass LIQUIBASE_COMMAND_*.
+changeLogFile=changelog.xml
+url=jdbc:postgresql://localhost:5433/core
+username=
+password=

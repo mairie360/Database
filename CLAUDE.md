@@ -800,9 +800,10 @@ the purge of `mair-286-01`.
   `tests/test.Dockerfile` (pg 16 + Liquibase 4.25.1), `liquibase/Dockerfile`
   (Liquibase 5.0.4 pinned by digest, JDBC driver checked by sha256, no test
   tooling).
-- `liquibase/liquibase.properties` and `.env` are stale (old db name
-  `mairie_360_database`, host `postgres`); the compose files inject
-  `LIQUIBASE_COMMAND_*` env vars and use db `core` instead.
+- No credential file is tracked: `.env` and `liquibase/liquibase.properties` are gitignored and only
+  their `.example` copies (no value) are committed; the compose files do not read them, they inject
+  `LIQUIBASE_COMMAND_*` env vars and use db `core`. `./no_default_credentials_test.sh` (run by
+  `./test.sh`) keeps it that way.
 - `DATABASE.md` is an early design sketch and does **not** match the shipped
   schema (e.g. it shows a `modules` table and a bcrypt `CHAR(60)` password;
   `01__init_tables.sql` is authoritative). Treat the `releases/` SQL as the source
