@@ -556,6 +556,10 @@ What each former schema version did, in order:
    API's `GET /v1/search` matches `<column> ILIKE '%term%'` on `projects.title` / `description`, `tasks.title`,
    `events.name`, `conversations.title`, `messages.content` and `courses.title`; users already have
    `idx_users_search_text_trgm`. Indexes only, no change an older API sees. Test `tests/66_global_search_trigram_test.sql`.
+46. **`mair-1337-01`** (`releases/v4.1.0/03`) — trigram GIN index `idx_courses_description_trgm` on
+   `COALESCE(description, '')`, the exact expression the e-learning search of Mairie360_API matches (`title ILIKE …
+   OR COALESCE(description, '') ILIKE …`): an OR plans through indexes only when both sides have one. Mairie360_API
+   must keep writing that expression. Index only. Test `tests/69_courses_description_trigram_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
