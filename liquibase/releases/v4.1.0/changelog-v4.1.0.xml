@@ -32,6 +32,17 @@
             relativeToChangelogFile="true"
         /></rollback></changeSet>
 
+    <!-- Attachments of the messages: files in the object storage, named by a message. -->
+    <changeSet id="mair-1321-01" author="dev"><sqlFile
+            path="03__message_attachments.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="03__message_attachments.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
     <changeSet id="tag-v4.1.0" author="dev"><tagDatabase tag="v4.1.0"/></changeSet>
 
 </databaseChangeLog>
