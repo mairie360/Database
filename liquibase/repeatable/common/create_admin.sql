@@ -142,5 +142,18 @@ BEGIN
     IF left(v_password, 2) = '$' || '{' THEN v_password := NULL; END IF;
 
     PERFORM seed_admin_account(v_email, v_password, lower(v_allow) = 'true');
+
+    -- The legacy plaintext template password was the last row the password guard could not
+    -- cover (releases/v4.1.0/03): once the seed has hashed or replaced it, validate the guard.
+    IF EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'chk_users_password_hashed' AND NOT convalidated
+    ) AND NOT EXISTS (
+        SELECT 1 FROM users
+        WHERE password IS NOT NULL
+          AND password !~ '^\$argon2id\$v=\d+\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$'
+    ) THEN
+        ALTER TABLE users VALIDATE CONSTRAINT chk_users_password_hashed;
+    END IF;
 END;
 $$;
