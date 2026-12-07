@@ -48,7 +48,8 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 -- Applies every retention policy and returns what was done per table.
---   DELETE          sessions only (the one table with a cleanup rule)
+--   DELETE          sessions (expired, revoked or created before the cutoff) and connection_logs
+--                   (rows older than the cutoff)
 --   PARTITION_DROP  access_logs only: drops monthly partitions that lie entirely
 --                   before now() - retention_period; the DEFAULT partition is kept
 --   ANONYMIZE       users only: skipped with a NOTICE. The accounts archived for longer than the
@@ -75,6 +76,10 @@ BEGIN
         IF v_policy.strategy = 'DELETE' AND v_policy.table_name = 'sessions' THEN
             DELETE FROM sessions
             WHERE COALESCE(revoked_at, expires_at, created_at) < v_cutoff;
+            GET DIAGNOSTICS v_affected = ROW_COUNT;
+
+        ELSIF v_policy.strategy = 'DELETE' AND v_policy.table_name = 'connection_logs' THEN
+            DELETE FROM connection_logs WHERE timestamp < v_cutoff;
             GET DIAGNOSTICS v_affected = ROW_COUNT;
 
         ELSIF v_policy.strategy = 'PARTITION_DROP' AND v_policy.table_name = 'access_logs' THEN

@@ -76,7 +76,8 @@ VALUES (2700, 'old-session', now() - interval '1 year', now() - interval '1 year
 UPDATE sessions SET expires_at = now() - interval '1 year' WHERE token_hash = 'old-session';
 
 SELECT results_eq(
-    $$SELECT table_name, affected FROM fn_apply_retention_policies() ORDER BY table_name$$,
+    $$SELECT table_name, affected FROM fn_apply_retention_policies()
+       WHERE table_name IN ('access_logs', 'sessions', 'users') ORDER BY table_name$$,
     $$VALUES ('access_logs'::text, 1::bigint), ('sessions'::text, 1::bigint)$$,
     'retention drops the expired partition and deletes the expired session; archived accounts are left to the compliance service'
 );

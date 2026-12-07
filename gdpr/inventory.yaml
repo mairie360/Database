@@ -85,7 +85,7 @@ tables:
 
   connection_logs:
     personal:
-      session_id: {category: connection, erasure: keep, visibility: internal, note: "security log (retention_policies: 1 year, COLD_STORAGE, not applied yet: MAIR-236)"}
+      session_id: {category: connection, erasure: keep, visibility: internal, note: "security log, deleted after the retention period (retention_policies: 1 year, DELETE)"}
       user_id: {category: identifier, erasure: keep, visibility: internal}
       ip_address: {category: connection, erasure: keep, visibility: internal, note: "kept for security (MAIR-290 decision); removed past the retention period (retention job and compliance service), encrypted in backups"}
       device_info: {category: connection, erasure: keep, visibility: internal}

@@ -560,6 +560,9 @@ What each former schema version did, in order:
    compliance service records an erasure `anonymize_user()` would refuse instead of retrying it forever, and runs no
    step outside the database for it. Expand only (the CHECK accepts one more value); the rollback turns `refused`
    rows back into `failed`. Test `tests/70_mair_1314_erasure_through_compliance_test.sql`.
+47. **`mair-1316-01`** (`releases/v4.1.0/04`) — `connection_logs` (IP address, device) switches from `COLD_STORAGE`, never
+   applied, to `DELETE`: `fn_apply_retention_policies()` deletes its rows older than the period (1 year by default).
+   The rollback puts `COLD_STORAGE` back. Test `tests/72_mair_1316_connection_logs_retention_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
