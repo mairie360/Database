@@ -103,5 +103,54 @@ RETURNS JSONB AS $$
     WHERE u.id = p_user_id AND u.email <> format('anonymized-%s@anonymized.invalid', u.id);
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
 
+-- Why anonymize_user() would refuse to erase `p_user_id`, read without changing anything, so that
+-- the erasure is refused before any step runs outside the database (the Resend contact of an
+-- account that stays would be lost): `unknown_user`, `seeded_admin` (id 1) or `no_admin` (no other
+-- active administrator can take its groups, projects and events over). NULL when the erasure can
+-- run, an already anonymized account included (anonymize_user() then changes nothing).
+CREATE OR REPLACE FUNCTION fn_erasure_refusal(p_user_id INT)
+RETURNS TEXT AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM users WHERE id = p_user_id) THEN
+        RETURN 'unknown_user';
+    END IF;
+    IF p_user_id = 1 THEN
+        RETURN 'seeded_admin';
+    END IF;
+    IF is_user_anonymized(p_user_id) THEN
+        RETURN NULL;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM user_roles ur
+        JOIN roles r ON r.id = ur.role_id
+        JOIN users u ON u.id = ur.user_id
+        WHERE r.name = 'Admin' AND u.is_archived IS NOT TRUE AND u.id <> p_user_id
+    ) THEN
+        RETURN 'no_admin';
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
+
+-- The accounts archived (last ARCHIVE of the audit log, updated_at before the audit existed) for
+-- longer than the `users` retention policy and not anonymized yet: the `archived_overdue` finding
+-- of fn_compliance_scan(), by id. The compliance service erases them one by one (Resend, then
+-- anonymize_user(), then S3, Redis and the backup key); fn_apply_retention_policies() no longer
+-- anonymizes them itself. Empty when the instance has no `users` policy.
+CREATE OR REPLACE FUNCTION fn_archived_overdue_users()
+RETURNS SETOF INT AS $$
+    SELECT u.id
+    FROM users u
+    JOIN retention_policies p ON p.table_name = 'users'
+    WHERE u.is_archived IS TRUE AND u.id <> 1 AND NOT is_user_anonymized(u.id)
+      AND coalesce((SELECT max(a.action_date) FROM users_audit_log a
+                    WHERE a.user_id = u.id AND a.action_type = 'ARCHIVE'), u.updated_at)
+          < now() - p.retention_period
+    ORDER BY u.id;
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
+
 REVOKE ALL ON FUNCTION fn_compliance_scan() FROM PUBLIC;
 REVOKE ALL ON FUNCTION fn_erasure_targets(INT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION fn_erasure_refusal(INT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION fn_archived_overdue_users() FROM PUBLIC;

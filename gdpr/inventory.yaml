@@ -42,9 +42,12 @@
 #   audit_log   false: never copied into users_audit_log (only on the audited table, `users`)
 #   note        decision to take or current gap, with the ticket that handles it
 #
-# `erasure` is applied by anonymize_user() (MAIR-289, liquibase/repeatable/users/anonymize_user.sql):
-# an administrator's deletion archives the account, and the archived accounts are anonymized after
-# the period of the `users` retention policy (1 year by default, set per instance). `users` is never
+# `erasure` is applied by anonymize_user() (MAIR-289, liquibase/repeatable/users/anonymize_user.sql),
+# run by the compliance service of the instance: the Resend contact first (it needs the e-mail), then
+# anonymize_user(), then the S3 objects, the Redis keys and the backup key. An administrator's
+# deletion archives the account; an administrator's erasure and the accounts archived longer than the
+# `users` retention policy (1 year by default, set per instance, fn_archived_overdue_users) both go
+# through that service. `users` is never
 # hard-deleted. export_user_data() exports, for the right of access, every row that references the
 # user. Decisions recorded in the notes (MAIR-289): direct conversations stay for the other
 # participant, private events of the user are deleted, the other events, the groups and the

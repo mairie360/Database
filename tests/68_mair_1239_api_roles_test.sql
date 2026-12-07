@@ -385,6 +385,7 @@ FROM (VALUES
                                'session_state(uuid,integer)',
                                'report_suspicious_session_use(uuid,integer,text,inet,text)',
                                'anonymize_user(integer)', 'export_user_data(integer)',
+                               'fn_erasure_refusal(integer)',
                                'project_visible_to_user(integer,integer)'])
 ) AS r(n, role, functions)
 ORDER BY r.n;

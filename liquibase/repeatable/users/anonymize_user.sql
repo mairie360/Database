@@ -159,6 +159,8 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 -- Anonymizes the accounts archived for longer than `p_older_than` (the `users` retention policy,
 -- 1 year by default, set per instance), the archiving date being the last ARCHIVE of the audit log
 -- (updated_at for an account archived before the audit existed). Returns how many were anonymized.
+-- No longer called by fn_apply_retention_policies(): the compliance service erases those accounts
+-- (fn_archived_overdue_users), Resend contact and backup key included. Kept for the release in prod.
 CREATE OR REPLACE FUNCTION fn_anonymize_archived_users(p_older_than INTERVAL)
 RETURNS INT AS $$
 DECLARE

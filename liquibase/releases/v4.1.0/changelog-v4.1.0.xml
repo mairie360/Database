@@ -32,6 +32,17 @@
             relativeToChangelogFile="true"
         /></rollback></changeSet>
 
+    <!-- Terminal `refused` state of an erasure the compliance service will not run. -->
+    <changeSet id="mair-1314-01" author="dev"><sqlFile
+            path="03__erasure_steps_refused.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="03__erasure_steps_refused.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
     <changeSet id="tag-v4.1.0" author="dev"><tagDatabase tag="v4.1.0"/></changeSet>
 
 </databaseChangeLog>
