@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(5);
+SELECT plan(7);
 
 -- MAIR-1311: an administrator's password reset leaves an audit row naming the administrator and the
 -- reason. The writer sets `myapp.current_user_id` and `myapp.audit_reason` for its transaction; the
@@ -40,6 +40,24 @@ SELECT is(
      ORDER BY audit_id DESC LIMIT 1),
     NULL,
     'a blank myapp.audit_reason writes no reason');
+
+-- Tabs and line breaks are blank too.
+SELECT set_config('myapp.audit_reason', E'\t\n \r', true);
+UPDATE users SET first_name = 'Auditqzxwvc' WHERE id = 9880;
+SELECT is(
+    (SELECT reason FROM users_audit_log WHERE user_id = 9880 AND action_type = 'UPDATE'
+     ORDER BY audit_id DESC LIMIT 1),
+    NULL,
+    'a reason made of tabs and line breaks writes no reason');
+
+-- A reason around such characters is kept, trimmed.
+SELECT set_config('myapp.audit_reason', E'\tadmin_password_reset\n', true);
+UPDATE users SET first_name = 'Auditqzxwvd' WHERE id = 9880;
+SELECT is(
+    (SELECT reason FROM users_audit_log WHERE user_id = 9880 AND action_type = 'UPDATE'
+     ORDER BY audit_id DESC LIMIT 1),
+    'admin_password_reset',
+    'a reason is stored without its surrounding whitespace');
 
 SELECT * FROM finish();
 ROLLBACK;

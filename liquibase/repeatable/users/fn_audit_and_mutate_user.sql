@@ -19,7 +19,7 @@ DECLARE
     v_excluded CONSTANT TEXT[] := ARRAY['password', 'photo'];
 BEGIN
     v_user_id := COALESCE(NULLIF(current_setting('myapp.current_user_id', true), ''), '0')::INT;
-    v_reason := NULLIF(btrim(current_setting('myapp.audit_reason', true)), '');
+    v_reason := NULLIF(btrim(current_setting('myapp.audit_reason', true), E' \t\n\r\f\x0B'), '');
 
     IF (TG_OP = 'INSERT') THEN
         v_action := 'CREATE';
