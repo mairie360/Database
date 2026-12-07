@@ -563,6 +563,11 @@ What each former schema version did, in order:
 47. **`mair-1316-01`** (`releases/v4.1.0/04`) — `connection_logs` (IP address, device) switches from `COLD_STORAGE`, never
    applied, to `DELETE`: `fn_apply_retention_policies()` deletes its rows older than the period (1 year by default).
    The rollback puts `COLD_STORAGE` back. Test `tests/72_mair_1316_connection_logs_retention_test.sql`.
+48. **`mair-1317-01`** (`releases/v4.1.0/05`) — `users_audit_log` switches from `COLD_STORAGE`, never applied, to
+   `DELETE`: `fn_apply_retention_policies()` deletes its rows older than the period (10 years by default). The
+   append-only guard `fn_protect_audit_log` lets a DELETE through only under the transaction-local flag
+   `mairie360.audit_retention_cutoff`, for rows older than that date; the run sets it around its DELETE and clears it.
+   The rollback puts `COLD_STORAGE` back. Test `tests/73_mair_1317_audit_log_retention_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
@@ -663,7 +668,8 @@ Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
 - **Immutable audit.** `users_audit_log` is append-only: trigger `tr_immutable_audit`
   (`users/fn_protect_audit_log.sql`) raises `users_audit_log is append-only` (SQLSTATE
   `P0001`) on any `DELETE`/`UPDATE`, except the pseudonymisation `UPDATE` of the GDPR
-  erasure (`mairie360.audit_pseudonymize`). `access_logs` has **no trigger**: it is
+  erasure (`mairie360.audit_pseudonymize`) and the retention `DELETE` of rows past the
+  period (`mairie360.audit_retention_cutoff`). `access_logs` has **no trigger**: it is
   protected by privileges only — the API roles have no privilege on it (asserted by
   `tests/20_api_roles_test.sql`) and `check_access()` (SECURITY DEFINER) is the only
   writer. A superuser or the table owner can still change it. Tests assert both.
