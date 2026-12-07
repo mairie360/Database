@@ -91,18 +91,20 @@ SELECT is(
 SELECT is((SELECT count(*)::INT FROM messages WHERE conversation_id IN (100, 101)), 3, 'Messages are preserved');
 SELECT is((SELECT count(*)::INT FROM course_attachments WHERE module_id = 100), 1, 'Course attachments are preserved');
 SELECT is((SELECT count(*)::INT FROM access_logs WHERE user_id IN (100, 101)), 2, 'Access logs are preserved');
-SELECT is((SELECT password::TEXT FROM users WHERE id = 105), 'plaintext-legacy', 'A legacy plaintext password is kept for migrate_legacy_password');
+-- MAIR-1291 (mair-1291-01, releases/v4.1.0): a legacy plaintext password is cleared; the
+-- account sets a new one through the forgotten-password link.
+SELECT is((SELECT password::TEXT FROM users WHERE id = 105), NULL, 'mair-1291-01 clears a legacy plaintext password');
 
 ---
 --- Releases applied on existing data
 ---
--- Test 13: rel-1.6.0-01 (releases/v2.0.0) validates every constraint but the
--- password one while a plaintext password remains.
+-- Test 13: rel-1.6.0-01 (releases/v2.0.0) left the password guard NOT VALID while a plaintext
+-- password remained; mair-1291-01 (releases/v4.1.0) cleared it and validated the guard.
 SELECT is(
     (SELECT string_agg(conname::TEXT, ', ') FROM pg_constraint
      WHERE connamespace = 'public'::regnamespace AND NOT convalidated),
-    'chk_users_password_hashed',
-    'Only chk_users_password_hashed stays NOT VALID'
+    NULL,
+    'mair-1291-01 leaves no constraint NOT VALID, chk_users_password_hashed included'
 );
 
 -- Test 14: rel-1.6.0-01 moved this month's access logs out of the DEFAULT

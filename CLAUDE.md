@@ -126,7 +126,8 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
   mentions of everyone and of groups), then the Projects V2 schema (epic MAIR-822), the Settings V2
   preferences (MAIR-823), the answer of a member to an event invitation (MAIR-1122) and the welcome
   tour state (MAIR-1176).
-- `releases/v4.1.0/` — MAIR-1228 (trigram indexes of the global search), MAIR-1231 (`users.job_title`).
+- `releases/v4.1.0/` — MAIR-1228 (trigram indexes of the global search), MAIR-1231 (`users.job_title`), MAIR-1291
+  (legacy plaintext passwords cleared).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -556,6 +557,11 @@ What each former schema version did, in order:
    API's `GET /v1/search` matches `<column> ILIKE '%term%'` on `projects.title` / `description`, `tasks.title`,
    `events.name`, `conversations.title`, `messages.content` and `courses.title`; users already have
    `idx_users_search_text_trgm`. Indexes only, no change an older API sees. Test `tests/66_global_search_trigram_test.sql`.
+46. **`mair-1291-01`** (`releases/v4.1.0/03`) — legacy plaintext passwords cleared (MAIR-1291): the authentication
+   API refuses every stored value that is not an argon2id hash, so `users.password` is set to `NULL` where it is not
+   one (the account goes through the forgotten-password link) and `chk_users_password_hashed` is validated. No
+   rollback (the plaintext values are gone). `migrate_legacy_password()` stays for older APIs but has nothing left to
+   migrate. Tests `tests/69_mair_1291_plaintext_passwords_test.sql` and the upgrade test (account 105).
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
