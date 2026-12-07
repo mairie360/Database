@@ -1,7 +1,7 @@
 BEGIN;
 SELECT plan(7);
 
--- A learner un-completes a module ticked by mistake (MAIR-1323): fn_update_user_course_progress
+-- A learner un-completes a module ticked by mistake: fn_update_user_course_progress
 -- recomputes the enrolment on the update, a completed course goes back in progress and loses its
 -- completion date, the other modules stay as they are, and completing the module again completes
 -- the course again.
