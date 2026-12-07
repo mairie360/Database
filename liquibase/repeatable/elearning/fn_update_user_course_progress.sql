@@ -34,6 +34,13 @@ BEGIN
         UPDATE user_courses
         SET status = 'completed', completed_at = CURRENT_TIMESTAMP
         WHERE user_id = NEW.user_id AND course_id = v_course_id;
+    ELSE
+        -- A learner may un-complete a module ticked by mistake: a completed course whose modules are no
+        -- longer all completed goes back in progress, and its completion date (which the certificate
+        -- reads) is cleared.
+        UPDATE user_courses
+        SET status = 'in_progress', completed_at = NULL
+        WHERE user_id = NEW.user_id AND course_id = v_course_id AND status = 'completed';
     END IF;
 
     RETURN NEW;
