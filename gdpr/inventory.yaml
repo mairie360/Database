@@ -475,7 +475,7 @@ tables:
       first_name: {category: identity, erasure: anonymize, visibility: directory}
       last_name: {category: identity, erasure: anonymize, visibility: directory}
       email: {category: contact, erasure: anonymize, visibility: directory}
-      password: {category: credentials, erasure: anonymize, visibility: internal, audit_log: false}
+      password: {category: credentials, erasure: anonymize, visibility: internal, audit_log: false, note: "argon2id hash only: the legacy plaintext values were cleared and the hash guard validated (MAIR-1291)"}
       phone_number: {category: contact, erasure: anonymize, visibility: directory, note: "GET /user/{id} returns it to every agent: to decide with the mairie (MAIR-288, MAIR-292)"}
       phone_country: {category: contact, erasure: anonymize, visibility: directory}
       photo: {category: identity, erasure: anonymize, visibility: internal, audit_log: false}
