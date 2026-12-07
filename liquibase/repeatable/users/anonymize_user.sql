@@ -106,6 +106,8 @@ BEGIN
     DELETE FROM group_members WHERE user_id = p_user_id;
     DELETE FROM message_mentions WHERE user_id = p_user_id;
     DELETE FROM message_reactions WHERE user_id = p_user_id;
+    -- Files the user uploaded but never sent: nobody else ever saw them.
+    DELETE FROM message_attachments WHERE uploader_id = p_user_id AND message_id IS NULL;
     DELETE FROM project_members WHERE user_id = p_user_id;
     DELETE FROM recurrence_members WHERE user_id = p_user_id;
     DELETE FROM sessions WHERE user_id = p_user_id;
