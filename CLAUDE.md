@@ -559,7 +559,9 @@ What each former schema version did, in order:
    `idx_users_search_text_trgm`. Indexes only, no change an older API sees. Test `tests/66_global_search_trigram_test.sql`.
 46. **`mair-1291-01`** (`releases/v4.1.0/03`) — legacy plaintext passwords cleared (MAIR-1291): the authentication
    API refuses every stored value that is not an argon2id hash, so `users.password` is set to `NULL` where it is not
-   one (the account goes through the forgotten-password link) and `chk_users_password_hashed` is validated. No
+   one (the account goes through the forgotten-password link) and `chk_users_password_hashed` is validated (by
+   `create_admin.sql` once the seed has hashed or replaced it, when the changeset could not). The plaintext template
+   admin of instances created before MAIR-169 is left to `seed_admin_account()`, which recognises it by that password. No
    rollback (the plaintext values are gone). `migrate_legacy_password()` stays for older APIs but has nothing left to
    migrate. Tests `tests/69_mair_1291_plaintext_passwords_test.sql` and the upgrade test (account 105).
 
