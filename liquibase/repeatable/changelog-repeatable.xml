@@ -548,5 +548,14 @@
         />
         <rollback/>
     </changeSet>
+    <!-- Exporter and retention CronJob of Devops/Deploiment: their own login roles, no superuser. -->
+    <changeSet id="rep-security-maintenance-roles" author="dev" runAlways="true" runOnChange="true">
+        <sqlFile
+            path="security/maintenance_roles.sql"
+            relativeToChangelogFile="true"
+            splitStatements="false"
+        />
+        <rollback/>
+    </changeSet>
 
 </databaseChangeLog>

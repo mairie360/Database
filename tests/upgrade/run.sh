@@ -26,7 +26,7 @@ search_path() {
     echo "$path,$1/repeatable"
 }
 
-ROLE_PARAMS="-Dcore_api_password=password -Dproject_api_password=password -Dcalendar_api_password=password -Dmessage_api_password=password -Delearning_api_password=password -Dcompliance_api_password=password -Dmairie360_api_password=password -Dauth_api_password=password"
+ROLE_PARAMS="-Dcore_api_password=password -Dproject_api_password=password -Dcalendar_api_password=password -Dmessage_api_password=password -Delearning_api_password=password -Dcompliance_api_password=password -Dmairie360_api_password=password -Dauth_api_password=password -Dmetrics_exporter_password=password -Dretention_job_password=password"
 ADMIN_EMAIL='mayor@upgrade.example'
 ADMIN_PASSWORD='$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
 
@@ -76,13 +76,13 @@ liquibase_at /workspace/liquibase rollback --tag="$rollback_tag" $ROLE_PARAMS
 liquibase_at /workspace/liquibase update $ROLE_PARAMS \
     -Dadmin_email="$ADMIN_EMAIL" -Dadmin_password="$ADMIN_PASSWORD"
 
-# The runAlways changesets (security/api_*) are always listed as pending.
+# The runAlways changesets (security/api_* and the maintenance roles) are always listed as pending.
 # The parameters are passed because they are part of the checksum of the
 # changesets that use them.
 # shellcheck disable=SC2086
 pending="$(liquibase_at /workspace/liquibase status --verbose $ROLE_PARAMS \
     -Dadmin_email="$ADMIN_EMAIL" -Dadmin_password="$ADMIN_PASSWORD" 2>&1 \
-    | grep '::' | grep -v -e '::rep-security-api-roles::' -e '::rep-security-api-grants::' || true)"
+    | grep '::' | grep -v -e '::rep-security-api-roles::' -e '::rep-security-api-grants::' -e '::rep-security-maintenance-roles::' || true)"
 if [ -n "$pending" ]; then
     echo "$pending"
     echo 'FAIL: changesets are still pending after the upgrade'
