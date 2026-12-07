@@ -54,8 +54,9 @@
 # projects are handed over to an administrator, the training records are kept.
 #
 # IP addresses (access_logs, connection_logs, sessions): kept for security (decision of MAIR-290);
-# the future per-instance compliance scanner removes them past their period, and the backups that
-# hold them are encrypted.
+# removed past their period by the retention policies, which the compliance service of the instance
+# also applies when its scan finds rows past their period, and the backups that hold them are
+# encrypted. Data left on an anonymized account is purged by that service (fn_purge_erased_user_data).
 
 version: 1
 
@@ -73,7 +74,7 @@ tables:
       action: {category: activity, erasure: keep, visibility: internal}
       result: {category: activity, erasure: keep, visibility: internal}
       reason: {category: activity, erasure: keep, visibility: internal}
-      ip_address: {category: connection, erasure: keep, visibility: internal, note: "kept for security (MAIR-290 decision); removed by the future per-instance compliance scanner, encrypted in backups"}
+      ip_address: {category: connection, erasure: keep, visibility: internal, note: "kept for security (MAIR-290 decision); removed past the retention period (retention job and compliance service), encrypted in backups"}
       timestamp: {category: activity, erasure: keep, visibility: internal}
     not_personal: [id]
 
@@ -86,7 +87,7 @@ tables:
     personal:
       session_id: {category: connection, erasure: keep, visibility: internal, note: "security log (retention_policies: 1 year, COLD_STORAGE, not applied yet: MAIR-236)"}
       user_id: {category: identifier, erasure: keep, visibility: internal}
-      ip_address: {category: connection, erasure: keep, visibility: internal, note: "kept for security (MAIR-290 decision); removed by the future per-instance compliance scanner, encrypted in backups"}
+      ip_address: {category: connection, erasure: keep, visibility: internal, note: "kept for security (MAIR-290 decision); removed past the retention period (retention job and compliance service), encrypted in backups"}
       device_info: {category: connection, erasure: keep, visibility: internal}
       timestamp: {category: connection, erasure: keep, visibility: internal}
       action_type: {category: connection, erasure: keep, visibility: internal}
