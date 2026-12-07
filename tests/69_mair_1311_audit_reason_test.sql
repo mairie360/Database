@@ -15,7 +15,7 @@ SELECT is(
 
 SELECT set_config('myapp.current_user_id', '1', true);
 SELECT set_config('myapp.audit_reason', 'admin_password_reset', true);
-UPDATE users SET password = 'not-a-real-hash' WHERE id = 9880;
+UPDATE users SET first_connect = false WHERE id = 9880;
 
 SELECT is(
     (SELECT reason FROM users_audit_log WHERE user_id = 9880 AND action_type = 'UPDATE'
