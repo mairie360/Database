@@ -48,8 +48,9 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 -- Applies every retention policy and returns what was done per table.
---   DELETE          sessions (expired, revoked or created before the cutoff) and connection_logs
---                   (rows older than the cutoff)
+--   DELETE          sessions (expired, revoked or created before the cutoff), connection_logs and
+--                   users_audit_log (rows older than the cutoff; the append-only guard of the audit
+--                   log lets only this delete through, for rows older than the cutoff)
 --   PARTITION_DROP  access_logs only: drops monthly partitions that lie entirely
 --                   before now() - retention_period; the DEFAULT partition is kept
 --   ANONYMIZE       users only: skipped with a NOTICE. The accounts archived for longer than the
@@ -81,6 +82,12 @@ BEGIN
         ELSIF v_policy.strategy = 'DELETE' AND v_policy.table_name = 'connection_logs' THEN
             DELETE FROM connection_logs WHERE timestamp < v_cutoff;
             GET DIAGNOSTICS v_affected = ROW_COUNT;
+
+        ELSIF v_policy.strategy = 'DELETE' AND v_policy.table_name = 'users_audit_log' THEN
+            PERFORM set_config('mairie360.audit_retention_cutoff', v_cutoff::TEXT, TRUE);
+            DELETE FROM users_audit_log WHERE action_date < v_cutoff;
+            GET DIAGNOSTICS v_affected = ROW_COUNT;
+            PERFORM set_config('mairie360.audit_retention_cutoff', '', TRUE);
 
         ELSIF v_policy.strategy = 'PARTITION_DROP' AND v_policy.table_name = 'access_logs' THEN
             v_affected := 0;

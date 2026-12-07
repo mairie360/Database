@@ -494,7 +494,7 @@ tables:
 
   users_audit_log:
     personal:
-      user_id: {category: identifier, erasure: keep, visibility: internal, note: "audit evidence, append-only (retention_policies: 10 years, COLD_STORAGE, not applied yet: MAIR-236)"}
+      user_id: {category: identifier, erasure: keep, visibility: internal, note: "audit evidence, append-only, deleted after the retention period (retention_policies: 10 years, DELETE)"}
       action_type: {category: activity, erasure: keep, visibility: internal}
       action_date: {category: activity, erasure: keep, visibility: internal}
       action_by: {category: identifier, erasure: keep, visibility: internal}
