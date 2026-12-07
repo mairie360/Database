@@ -32,3 +32,29 @@ BEGIN
     END IF;
 END;
 $$;
+
+-- On an instance migrated from a release older than v3.4.0, the audit trigger still installed at
+-- this point is the one that copied whole rows: the UPDATE above has just written the cleared
+-- plaintext passwords into users_audit_log. Remove them again, like the purge of mair-286-01 (the
+-- append-only guard is lifted for this UPDATE only).
+DO $$
+DECLARE
+    v_excluded CONSTANT TEXT[] := ARRAY['password', 'photo'];
+    v_has_guard BOOLEAN := EXISTS (
+        SELECT 1 FROM pg_trigger
+         WHERE tgrelid = 'public.users_audit_log'::regclass AND tgname = 'tr_immutable_audit');
+BEGIN
+    IF v_has_guard THEN
+        ALTER TABLE users_audit_log DISABLE TRIGGER tr_immutable_audit;
+    END IF;
+
+    UPDATE users_audit_log
+       SET previous_data = previous_data - v_excluded,
+           new_data = new_data - v_excluded
+     WHERE previous_data ?| v_excluded OR new_data ?| v_excluded;
+
+    IF v_has_guard THEN
+        ALTER TABLE users_audit_log ENABLE TRIGGER tr_immutable_audit;
+    END IF;
+END;
+$$;
