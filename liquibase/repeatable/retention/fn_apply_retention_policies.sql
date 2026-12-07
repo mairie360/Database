@@ -51,8 +51,11 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 --   DELETE          sessions only (the one table with a cleanup rule)
 --   PARTITION_DROP  access_logs only: drops monthly partitions that lie entirely
 --                   before now() - retention_period; the DEFAULT partition is kept
---   ANONYMIZE       users only: anonymize_user() on the accounts archived for longer than the
---                   period (MAIR-289, 1 year by default, set per instance)
+--   ANONYMIZE       users only: skipped with a NOTICE. The accounts archived for longer than the
+--                   period (1 year by default, set per instance) are erased by the compliance
+--                   service (fn_archived_overdue_users), which removes their Resend contact before
+--                   anonymize_user() clears the e-mail, then their S3 objects, Redis keys and
+--                   backup key: anonymizing them here would make those steps impossible.
 --   COLD_STORAGE    skipped with a NOTICE: no cold-storage target exists yet
 -- last_run is only updated for policies that were actually applied.
 CREATE OR REPLACE FUNCTION fn_apply_retention_policies()
@@ -91,8 +94,8 @@ BEGIN
             END LOOP;
 
         ELSIF v_policy.strategy::text = 'ANONYMIZE' AND v_policy.table_name = 'users' THEN
-            -- MAIR-289: accounts archived for longer than the period lose their identity.
-            v_affected := fn_anonymize_archived_users(v_policy.retention_period);
+            RAISE NOTICE 'retention: the archived accounts past % are erased by the compliance service',
+                v_policy.retention_period;
 
         ELSE
             RAISE NOTICE 'retention: strategy % is not applied for %', v_policy.strategy, v_policy.table_name;

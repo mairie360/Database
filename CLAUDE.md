@@ -556,6 +556,10 @@ What each former schema version did, in order:
    API's `GET /v1/search` matches `<column> ILIKE '%term%'` on `projects.title` / `description`, `tasks.title`,
    `events.name`, `conversations.title`, `messages.content` and `courses.title`; users already have
    `idx_users_search_text_trgm`. Indexes only, no change an older API sees. Test `tests/66_global_search_trigram_test.sql`.
+46. **`mair-1314-01`** (`releases/v4.1.0/03`) — terminal `refused` state of `erasure_steps.status` (MAIR-1314): the
+   compliance service records an erasure `anonymize_user()` would refuse instead of retrying it forever, and runs no
+   step outside the database for it. Expand only (the CHECK accepts one more value); the rollback turns `refused`
+   rows back into `failed`. Test `tests/70_mair_1314_erasure_through_compliance_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
@@ -747,15 +751,19 @@ guard `fn_protect_audit_log` lets only that rewrite through, under the transacti
 `mairie360.audit_pseudonymize`). It returns `{ user_id, already_anonymized, handed_over_to,
 deleted_private_events, revoked_sessions }`: Core publishes the sessions to the revocation list.
 Refused for id 1 and without another active admin; idempotent; `restore_user()` refuses an
-anonymized account (`is_user_anonymized()`). `fn_anonymize_archived_users(interval)` runs it on the
-accounts archived (last `ARCHIVE` of the audit log) for longer than the `users` policy, through
-`fn_apply_retention_policies()` (`ANONYMIZE`). `export_user_data(p_user_id INT) RETURNS JSONB`
+anonymized account (`is_user_anonymized()`). The erasure goes through the compliance service (MAIR-1314):
+the business API first asks `fn_erasure_refusal(user_id)` (`unknown_user`, `seeded_admin`, `no_admin` or NULL,
+read-only) and the compliance service runs the Resend step, then `anonymize_user()`, then S3, Redis and the
+backup key. The accounts archived (last `ARCHIVE` of the audit log) for longer than the `users` policy are
+listed by `fn_archived_overdue_users()` and erased the same way by the compliance service;
+`fn_apply_retention_policies()` only logs a NOTICE for the `ANONYMIZE` policy, and
+`fn_anonymize_archived_users(interval)` is no longer called (kept for the release in prod). `export_user_data(p_user_id INT) RETURNS JSONB`
 (`core_api`) returns the users row without password and, per foreign key to `users` plus the audit
 and moderation logs, the rows of the user without credentials; where the user only authored the
 action (`users_audit_log.action_by`, `messaging_moderation_log.performed_by`) the snapshots /
 content, which describe someone else, are left out. `tests/41_gdpr_erasure_test.sql`:
 no value of an anonymized marker left in any text / JSON / bytea column, export covering every
-identifier column of the inventory, retention run anonymizing a back-dated archive only.
+identifier column of the inventory, only a back-dated archive listed for the compliance service.
 
 **Redis keys (MAIR-499).** The inventory's `redis` section lists every Redis key the APIs and BFFs
 write (`<role>:<key>` with `{...}` for the variable part, and the shared `revoked:{session_id}`),
