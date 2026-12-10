@@ -1,7 +1,7 @@
 # Production migration image (published as liquibase-migrations): Liquibase,
 # the PostgreSQL JDBC driver and the changelogs, nothing else. Test tooling
 # (psql, pgTAP, pg_prove) lives in tests/test.Dockerfile.
-FROM liquibase/liquibase:5.0.4@sha256:060f96efff4811ccf03957ff3160f21ea04139b89940640f8ad54a065cdc6906
+FROM liquibase/liquibase:5.0.5@sha256:215960c6d9530618ebd13d89fdd350df624b99c6f553d91a8ca4656baea2df1f
 
 # The Liquibase 5 image ships no database driver. The checksum is the one of
 # the Maven Central artifact (its published SHA-1 matches too).
