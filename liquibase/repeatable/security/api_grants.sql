@@ -221,6 +221,9 @@ GRANT SELECT (password, first_connect, status, first_name, last_name, phone_numb
 -- Password set by a reset, an invitation or the forced change of a first connection, and the
 -- address an agent confirms from the link sent to it.
 GRANT UPDATE (password, first_connect, email) ON users TO auth_api;
+-- The hashes of the last five passwords of an account (MAIR-1415), to refuse one used recently.
+-- Read only: the trigger on users.password writes them (users/trigger_password_history.sql).
+GRANT SELECT ON password_history TO auth_api;
 -- Existence of an active account, by id only: the view carries every column of `users`.
 GRANT SELECT (id) ON v_users_active TO auth_api;
 -- Role name written in the session token, and the administrators a stolen-session alert goes to.

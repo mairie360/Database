@@ -229,6 +229,13 @@ tables:
       performed_at: {category: activity, erasure: keep, visibility: internal}
     not_personal: [id, conversation_id, message_id]
 
+  password_history:
+    personal:
+      user_id: {category: identifier, erasure: delete, visibility: internal}
+      password: {category: credentials, erasure: delete, visibility: internal, note: "argon2id hash of one of the last five passwords the account replaced, never a clear value; read by the authentication API only, to refuse a password used recently (MAIR-1415); left out of export_user_data"}
+      created_at: {category: account, erasure: delete, visibility: internal, note: "time the password was replaced"}
+    not_personal: [id]
+
   permissions:
     not_personal: [id, resource_id, action, description]
 

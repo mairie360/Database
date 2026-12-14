@@ -126,7 +126,8 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
   mentions of everyone and of groups), then the Projects V2 schema (epic MAIR-822), the Settings V2
   preferences (MAIR-823), the answer of a member to an event invitation (MAIR-1122) and the welcome
   tour state (MAIR-1176).
-- `releases/v4.1.0/` — MAIR-1228 (trigram indexes of the global search), MAIR-1231 (`users.job_title`).
+- `releases/v4.1.0/` — MAIR-1228 (trigram indexes of the global search), MAIR-1231 (`users.job_title`),
+  MAIR-1415 (`password_history`).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -556,6 +557,17 @@ What each former schema version did, in order:
    API's `GET /v1/search` matches `<column> ILIKE '%term%'` on `projects.title` / `description`, `tasks.title`,
    `events.name`, `conversations.title`, `messages.content` and `courses.title`; users already have
    `idx_users_search_text_trgm`. Indexes only, no change an older API sees. Test `tests/66_global_search_trigram_test.sql`.
+46. **`mair-1415-01`** (`releases/v4.1.0/03`) — password history (MAIR-1415, epic MAIR-1414): `password_history`
+   (`id` BIGINT identity, `user_id` → `users` `ON DELETE CASCADE`, `password` argon2id hash only,
+   `chk_password_history_password_hashed`, same pattern as `chk_users_password_hashed`, `created_at`), index
+   `(user_id, created_at DESC, id DESC)`. Filled by the repeatable trigger `tr_users_password_history`
+   (`users/trigger_password_history.sql`, function `fn_users_password_history()`, `SECURITY DEFINER`,
+   `AFTER UPDATE OF password ON users`): when the old value is an argon2id hash and the password changes, the old hash
+   is kept, then only the five most recent rows of the account. Whichever role writes `users.password` (auth_api,
+   mairie360_api, core_api) the history follows; only `auth_api` reads it (SELECT), so that the authentication API
+   refuses a password used recently (MAIR-1416). `anonymize_user()` deletes it after clearing the password (that
+   clearing itself keeps a row), `export_user_data()` lists the rows without the hash, `fn_compliance_scan()` checks
+   it. No backfill. Test `tests/69_password_history_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
