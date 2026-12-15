@@ -148,6 +148,9 @@ BEGIN
         job_title = NULL,
         service_id = NULL
     WHERE id = p_user_id;
+    -- After the update above: clearing the password keeps its hash in the history
+    -- (users/trigger_password_history.sql), so the history goes last.
+    DELETE FROM password_history WHERE user_id = p_user_id;
 
     -- The audit rows of the user, the ones the two updates above just wrote included.
     PERFORM set_config('mairie360.audit_pseudonymize', 'on', TRUE);

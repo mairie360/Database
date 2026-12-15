@@ -484,6 +484,14 @@
         />
         <rollback/>
     </changeSet>
+    <changeSet id="rep-triggers-users-password-history" author="dev" runOnChange="true">
+        <sqlFile
+            path="users/trigger_password_history.sql"
+            relativeToChangelogFile="true"
+            splitStatements="false"
+        />
+        <rollback/>
+    </changeSet>
     <changeSet id="rep-triggers-ressources" author="dev" runOnChange="true">
         <sqlFile
             path="ressources/trg_resources_updated_at.sql"

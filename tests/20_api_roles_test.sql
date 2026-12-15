@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(41);
+SELECT plan(42);
 
 -- Per-API Postgres roles (MAIR-114): security/api_roles.sql and
 -- security/api_grants.sql. The migration is run with -D<role>_password in
@@ -94,6 +94,16 @@ SELECT results_eq(
     $$,
     $$VALUES ('core_api')$$,
     'Only core_api can read user_totp, user_backup_codes and user_passkeys'
+);
+
+-- Test 4d: the password history (MAIR-1415) is the authentication API's business only (auth_api)
+SELECT is(
+    (SELECT count(*)::INT
+     FROM unnest(ARRAY['core_api', 'project_api', 'calendar_api', 'message_api', 'elearning_api', 'compliance_api']) AS r(name)
+     WHERE has_table_privilege(r.name, 'password_history', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+        OR has_any_column_privilege(r.name, 'password_history', 'SELECT, INSERT, UPDATE, REFERENCES')),
+    0,
+    'No per-domain API role has any privilege on password_history'
 );
 
 -- Test 5: users are never hard-deleted, not even by core_api

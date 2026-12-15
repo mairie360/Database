@@ -179,6 +179,7 @@ INSERT INTO matrix VALUES
     ('auth_api', 'SELECT', 'v_sessions', '*'),
     ('auth_api', 'SELECT', 'session_settings', '*'),
     ('auth_api', 'SELECT', 'session_security_alerts', '*'),
+    ('auth_api', 'SELECT', 'password_history', '*'),
     ('auth_api', 'INSERT', 'user_totp', '*'),
     ('auth_api', 'INSERT', 'user_backup_codes', '*'),
     ('auth_api', 'INSERT', 'user_passkeys', '*'),

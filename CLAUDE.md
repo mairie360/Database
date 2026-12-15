@@ -130,8 +130,8 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
 - `releases/v4.2.0/` — MAIR-1291 (legacy plaintext passwords cleared), MAIR-1321 (`message_attachments`: files of the
   messages in the object storage of the API, pending until a message of the same conversation names them; pending rows
   of an erased user are deleted by `anonymize_user()`), MAIR-1337 (trigram index of the course description), MAIR-1314
-  (`refused` state of `erasure_steps`), MAIR-1316 (`connection_logs` deleted past its period),
-  MAIR-1317 (`users_audit_log` deleted past its period).
+  (`refused` state of `erasure_steps`), MAIR-1316 (`connection_logs` deleted past its period), MAIR-1317
+  (`users_audit_log` deleted past its period), MAIR-1415 (`password_history`).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -586,6 +586,17 @@ What each former schema version did, in order:
    append-only guard `fn_protect_audit_log` lets a DELETE through only under the transaction-local flag
    `mairie360.audit_retention_cutoff`, for rows older than that date; the run sets it around its DELETE and clears it.
    The rollback puts `COLD_STORAGE` back. Test `tests/73_mair_1317_audit_log_retention_test.sql`.
+51. **`mair-1415-01`** (`releases/v4.2.0/07`) — password history (MAIR-1415, epic MAIR-1414): `password_history`
+   (`id` BIGINT identity, `user_id` → `users` `ON DELETE CASCADE`, `password` argon2id hash only,
+   `chk_password_history_password_hashed`, same pattern as `chk_users_password_hashed`, `created_at`), index
+   `(user_id, created_at DESC, id DESC)`. Filled by the repeatable trigger `tr_users_password_history`
+   (`users/trigger_password_history.sql`, function `fn_users_password_history()`, `SECURITY DEFINER`,
+   `AFTER UPDATE OF password ON users`): when the old value is an argon2id hash and the password changes, the old hash
+   is kept, then only the five most recent rows of the account. Whichever role writes `users.password` (auth_api,
+   mairie360_api, core_api) the history follows; only `auth_api` reads it (SELECT), so that the authentication API
+   refuses a password used recently (MAIR-1416). `anonymize_user()` deletes it after clearing the password (that
+   clearing itself keeps a row), `export_user_data()` lists the rows without the hash, `fn_compliance_scan()` checks
+   it. No backfill. Test `tests/69_password_history_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is

@@ -22,7 +22,7 @@ RETURNS TEXT[] AS $$
         'course_ratings', 'course_reminders', 'event_members', 'group_members', 'message_mentions', 'message_reactions',
         'project_members',
         'recurrence_members', 'session_security_alerts', 'sessions', 'task_assignees', 'unread_counters', 'user_calendar_params',
-        'user_content_progress', 'user_modules', 'user_notification_settings',
+        'user_content_progress', 'user_modules', 'user_notification_settings', 'password_history',
         'user_backup_codes', 'user_passkeys', 'user_preferences', 'user_roles', 'user_totp'];
 $$ LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp;
 

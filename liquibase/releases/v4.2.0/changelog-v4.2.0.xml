@@ -76,6 +76,17 @@
             relativeToChangelogFile="true"
         /></rollback></changeSet>
 
+    <!-- Password history of the accounts: the authentication API refuses the last five passwords. -->
+    <changeSet id="mair-1415-01" author="dev"><sqlFile
+            path="07__password_history.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="07__password_history.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
     <changeSet id="tag-v4.2.0" author="dev"><tagDatabase tag="v4.2.0"/></changeSet>
 
 </databaseChangeLog>

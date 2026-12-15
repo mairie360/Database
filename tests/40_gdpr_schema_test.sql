@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(19);
+SELECT plan(22);
 
 -- GDPR compliance of the schema (MAIR-286, epic MAIR-284), checked against the decisions of
 -- gdpr/inventory.yaml (MAIR-285). docker-compose-test.yml loads the inventory into
@@ -152,11 +152,20 @@ SELECT column_privs_are('public', 'users', 'password', 'message_api', ARRAY[]::T
 SELECT column_privs_are('public', 'sessions', 'token_hash', 'calendar_api', ARRAY[]::TEXT[],
                         'calendar_api has no privilege on the session token hashes');
 
+-- Tests 19-21: the password history (MAIR-1415) is read by the authentication API only, written
+-- by nobody (a trigger fills it).
+SELECT column_privs_are('public', 'password_history', 'password', 'auth_api', ARRAY['SELECT'],
+                        'auth_api reads the password history, and writes nothing');
+SELECT column_privs_are('public', 'password_history', 'password', 'mairie360_api', ARRAY[]::TEXT[],
+                        'mairie360_api has no privilege on the password history');
+SELECT column_privs_are('public', 'password_history', 'password', 'core_api', ARRAY[]::TEXT[],
+                        'core_api has no privilege on the password history');
+
 ---
 --- 4. PASSWORDS: argon2id hashes only
 ---
 
--- Test 19: no account of the migrated database (seed included) holds anything but an argon2id hash.
+-- Test 22: no account of the migrated database (seed included) holds anything but an argon2id hash.
 SELECT is_empty(
     $$SELECT id FROM users WHERE password IS NOT NULL AND password !~ '^\$argon2id\$v=19\$'$$,
     'every password of users is an argon2id hash'
