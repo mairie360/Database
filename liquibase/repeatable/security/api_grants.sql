@@ -203,13 +203,19 @@ GRANT SELECT (id, name) ON services TO elearning_api;
 -- Beyond the shared users (id, email, is_archived) grant of every API role (MAIR-556, JWT
 -- middleware), no read on the personal tables: the scan and the erasure targets come from
 -- SECURITY DEFINER functions that return counts and locations (security/compliance.sql); the
--- erasure itself is anonymize_user() (MAIR-289). The journal is append-only for it too.
+-- erasure itself is anonymize_user() (MAIR-289), checked first by fn_erasure_refusal(); the archived
+-- accounts past their retention come from fn_archived_overdue_users(). The journal is append-only
+-- for it too.
 GRANT SELECT, INSERT ON compliance_journal TO compliance_api;
 GRANT SELECT, INSERT, UPDATE ON erasure_steps TO compliance_api;
 GRANT EXECUTE ON FUNCTION fn_compliance_scan() TO compliance_api;
 GRANT EXECUTE ON FUNCTION fn_erasure_targets(INT) TO compliance_api;
 GRANT EXECUTE ON FUNCTION anonymize_user(INT) TO compliance_api;
 GRANT EXECUTE ON FUNCTION is_user_anonymized(INT) TO compliance_api;
+GRANT EXECUTE ON FUNCTION fn_erasure_refusal(INT), fn_archived_overdue_users() TO compliance_api;
+-- What it does on a finding of the scan: purge the data left on an anonymized account
+-- (erased_user_data) and apply the retention policies (retention_overdue), as the CronJob does.
+GRANT EXECUTE ON FUNCTION fn_purge_erased_user_data(), fn_apply_retention_policies() TO compliance_api;
 
 -- ---------------------------------------------------------------------------
 -- auth_api: the authentication API (sign-in, second factor, refresh, logout)
@@ -313,8 +319,10 @@ GRANT SELECT ON v_securable_roles, v_securable_sessions, v_securable_session_set
     v_securable_groups, v_securable_events TO mairie360_api;
 
 -- Erasure and export of a user's data, and the project visibility rule of the message links:
--- SECURITY DEFINER, they read every domain themselves.
-GRANT EXECUTE ON FUNCTION anonymize_user(INT), export_user_data(INT),
+-- SECURITY DEFINER, they read every domain themselves. The erasure goes through the compliance
+-- service, which runs anonymize_user(); the API only checks first whether it would be refused
+-- (fn_erasure_refusal). The grant on anonymize_user() stays for the API release in prod.
+GRANT EXECUTE ON FUNCTION anonymize_user(INT), export_user_data(INT), fn_erasure_refusal(INT),
     project_visible_to_user(INT, INT) TO mairie360_api;
 
 -- Projects and tasks. `task_history` is written only by the SECURITY DEFINER trigger.
@@ -334,6 +342,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON conversations, conversation_members, mes
     TO mairie360_api;
 GRANT SELECT, INSERT, DELETE ON message_reactions, message_group_mentions TO mairie360_api;
 GRANT INSERT ON messaging_moderation_log TO mairie360_api;
+-- Attachments: signed (INSERT), named by a message (UPDATE of message_id), pending ones removed.
+GRANT SELECT, INSERT, UPDATE, DELETE ON message_attachments TO mairie360_api;
 
 -- E-learning. Reminders are never changed nor deleted; the yearly goal is a single row.
 GRANT SELECT, INSERT, UPDATE, DELETE ON courses, course_modules, course_attachments,

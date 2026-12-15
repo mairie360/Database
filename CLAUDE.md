@@ -127,7 +127,11 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
   preferences (MAIR-823), the answer of a member to an event invitation (MAIR-1122) and the welcome
   tour state (MAIR-1176).
 - `releases/v4.1.0/` — MAIR-1228 (trigram indexes of the global search), MAIR-1231 (`users.job_title`).
-- `releases/v4.2.0/` — MAIR-1291 (legacy plaintext passwords cleared), MAIR-1415 (`password_history`).
+- `releases/v4.2.0/` — MAIR-1291 (legacy plaintext passwords cleared), MAIR-1321 (`message_attachments`: files of the
+  messages in the object storage of the API, pending until a message of the same conversation names them; pending rows
+  of an erased user are deleted by `anonymize_user()`), MAIR-1337 (trigram index of the course description), MAIR-1314
+  (`refused` state of `erasure_steps`), MAIR-1316 (`connection_logs` deleted past its period), MAIR-1317
+  (`users_audit_log` deleted past its period), MAIR-1415 (`password_history`).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -566,7 +570,23 @@ What each former schema version did, in order:
    admin of instances created before MAIR-169 is left to `seed_admin_account()`, which recognises it by that password. No
    rollback (the plaintext values are gone). `migrate_legacy_password()` stays for older APIs but has nothing left to
    migrate. Tests `tests/69_mair_1291_plaintext_passwords_test.sql` and the upgrade test (account 105).
-47. **`mair-1415-01`** (`releases/v4.2.0/02`) — password history (MAIR-1415, epic MAIR-1414): `password_history`
+47. **`mair-1337-01`** (`releases/v4.2.0/03`) — trigram GIN index `idx_courses_description_trgm` on
+   `COALESCE(description, '')`, the exact expression the e-learning search of Mairie360_API matches (`title ILIKE …
+   OR COALESCE(description, '') ILIKE …`): an OR plans through indexes only when both sides have one. Mairie360_API
+   must keep writing that expression. Index only. Test `tests/69_courses_description_trigram_test.sql`.
+48. **`mair-1314-01`** (`releases/v4.2.0/04`) — terminal `refused` state of `erasure_steps.status`: the
+   compliance service records an erasure `anonymize_user()` would refuse instead of retrying it forever, and runs no
+   step outside the database for it. Expand only (the CHECK accepts one more value); the rollback turns `refused`
+   rows back into `failed`. Test `tests/70_mair_1314_erasure_through_compliance_test.sql`.
+49. **`mair-1316-01`** (`releases/v4.2.0/05`) — `connection_logs` (IP address, device) switches from `COLD_STORAGE`, never
+   applied, to `DELETE`: `fn_apply_retention_policies()` deletes its rows older than the period (1 year by default).
+   The rollback puts `COLD_STORAGE` back. Test `tests/72_mair_1316_connection_logs_retention_test.sql`.
+50. **`mair-1317-01`** (`releases/v4.2.0/06`) — `users_audit_log` switches from `COLD_STORAGE`, never applied, to
+   `DELETE`: `fn_apply_retention_policies()` deletes its rows older than the period (10 years by default). The
+   append-only guard `fn_protect_audit_log` lets a DELETE through only under the transaction-local flag
+   `mairie360.audit_retention_cutoff`, for rows older than that date; the run sets it around its DELETE and clears it.
+   The rollback puts `COLD_STORAGE` back. Test `tests/73_mair_1317_audit_log_retention_test.sql`.
+51. **`mair-1415-01`** (`releases/v4.2.0/07`) — password history (MAIR-1415, epic MAIR-1414): `password_history`
    (`id` BIGINT identity, `user_id` → `users` `ON DELETE CASCADE`, `password` argon2id hash only,
    `chk_password_history_password_hashed`, same pattern as `chk_users_password_hashed`, `created_at`), index
    `(user_id, created_at DESC, id DESC)`. Filled by the repeatable trigger `tr_users_password_history`
@@ -677,7 +697,8 @@ Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
 - **Immutable audit.** `users_audit_log` is append-only: trigger `tr_immutable_audit`
   (`users/fn_protect_audit_log.sql`) raises `users_audit_log is append-only` (SQLSTATE
   `P0001`) on any `DELETE`/`UPDATE`, except the pseudonymisation `UPDATE` of the GDPR
-  erasure (`mairie360.audit_pseudonymize`). `access_logs` has **no trigger**: it is
+  erasure (`mairie360.audit_pseudonymize`) and the retention `DELETE` of rows past the
+  period (`mairie360.audit_retention_cutoff`). `access_logs` has **no trigger**: it is
   protected by privileges only — the API roles have no privilege on it (asserted by
   `tests/20_api_roles_test.sql`) and `check_access()` (SECURITY DEFINER) is the only
   writer. A superuser or the table owner can still change it. Tests assert both.
@@ -775,9 +796,18 @@ guard `fn_protect_audit_log` lets only that rewrite through, under the transacti
 `mairie360.audit_pseudonymize`). It returns `{ user_id, already_anonymized, handed_over_to,
 deleted_private_events, revoked_sessions }`: Core publishes the sessions to the revocation list.
 Refused for id 1 and without another active admin; idempotent; `restore_user()` refuses an
-anonymized account (`is_user_anonymized()`). `fn_anonymize_archived_users(interval)` runs it on the
-accounts archived (last `ARCHIVE` of the audit log) for longer than the `users` policy, through
-`fn_apply_retention_policies()` (`ANONYMIZE`). `export_user_data(p_user_id INT) RETURNS JSONB`
+anonymized account (`is_user_anonymized()`). The erasure goes through the compliance service:
+the business API first asks `fn_erasure_refusal(user_id)` (`unknown_user`, `seeded_admin`, `no_admin` or NULL,
+read-only) and the compliance service runs the Resend step, then `anonymize_user()`, then S3, Redis and the
+backup key. The accounts archived (last `ARCHIVE` of the audit log) for longer than the `users` policy are
+listed by `fn_archived_overdue_users()`, for the compliance service to erase them the same way. Until it
+does, `fn_apply_retention_policies()` keeps anonymizing them (`fn_anonymize_archived_users(interval)`, the
+`ANONYMIZE` policy): without that call nothing would erase them; remove it once the compliance service
+erases the listed accounts. What the scan reports as
+`erased_user_data` is removed by `fn_purge_erased_user_data()` (`compliance_api`): rows left in the tables
+`fn_erased_user_tables()` lists (shared with the scan) and identity columns left on an anonymized account,
+cleared like `anonymize_user()` does with its audit rows pseudonymized again; `compliance_api` also runs
+`fn_apply_retention_policies()` on a `retention_overdue` finding. Test `tests/71_mair_1315_purge_erased_user_data_test.sql`. `export_user_data(p_user_id INT) RETURNS JSONB`
 (`core_api`) returns the users row without password and, per foreign key to `users` plus the audit
 and moderation logs, the rows of the user without credentials; where the user only authored the
 action (`users_audit_log.action_by`, `messaging_moderation_log.performed_by`) the snapshots /

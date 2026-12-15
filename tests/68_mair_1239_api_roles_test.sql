@@ -212,6 +212,7 @@ FROM unnest(ARRAY[
     'events', 'event_members', 'recurrence_rules', 'recurrence_members', 'user_calendar_params',
     'conversations', 'conversation_members', 'messages', 'unread_counters', 'conversation_read_cursors',
     'message_mentions', 'message_business_links', 'message_reactions', 'message_group_mentions',
+    'message_attachments',
     'courses', 'course_modules', 'course_attachments', 'course_ratings', 'user_courses', 'user_modules',
     'user_content_progress', 'course_reminders', 'elearning_settings']) AS t
 UNION ALL
@@ -226,6 +227,7 @@ FROM unnest(ARRAY[
     'events', 'event_members', 'recurrence_rules', 'recurrence_members', 'user_calendar_params',
     'conversations', 'conversation_members', 'messages', 'unread_counters', 'conversation_read_cursors',
     'message_mentions', 'message_business_links', 'message_reactions', 'message_group_mentions',
+    'message_attachments',
     'messaging_moderation_log',
     'courses', 'course_modules', 'course_attachments', 'course_ratings', 'user_courses', 'user_modules',
     'user_content_progress', 'course_reminders']) AS t
@@ -239,7 +241,7 @@ FROM unnest(ARRAY[
     'project_templates', 'project_template_statuses', 'project_milestones', 'project_comments',
     'events', 'event_members', 'recurrence_rules', 'recurrence_members', 'user_calendar_params',
     'conversations', 'conversation_members', 'messages', 'unread_counters', 'conversation_read_cursors',
-    'message_mentions', 'message_business_links',
+    'message_mentions', 'message_business_links', 'message_attachments',
     'courses', 'course_modules', 'course_attachments', 'course_ratings', 'user_courses', 'user_modules',
     'user_content_progress', 'elearning_settings']) AS t
 UNION ALL
@@ -258,6 +260,7 @@ FROM unnest(ARRAY[
     'events', 'event_members', 'recurrence_rules', 'recurrence_members', 'user_calendar_params',
     'conversations', 'conversation_members', 'messages', 'unread_counters', 'conversation_read_cursors',
     'message_mentions', 'message_business_links', 'message_reactions', 'message_group_mentions',
+    'message_attachments',
     'courses', 'course_modules', 'course_attachments', 'course_ratings', 'user_courses', 'user_modules',
     'user_content_progress']) AS t;
 
@@ -386,6 +389,7 @@ FROM (VALUES
                                'session_state(uuid,integer)',
                                'report_suspicious_session_use(uuid,integer,text,inet,text)',
                                'anonymize_user(integer)', 'export_user_data(integer)',
+                               'fn_erasure_refusal(integer)',
                                'project_visible_to_user(integer,integer)'])
 ) AS r(n, role, functions)
 ORDER BY r.n;

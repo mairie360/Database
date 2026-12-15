@@ -42,17 +42,22 @@
 #   audit_log   false: never copied into users_audit_log (only on the audited table, `users`)
 #   note        decision to take or current gap, with the ticket that handles it
 #
-# `erasure` is applied by anonymize_user() (MAIR-289, liquibase/repeatable/users/anonymize_user.sql):
-# an administrator's deletion archives the account, and the archived accounts are anonymized after
-# the period of the `users` retention policy (1 year by default, set per instance). `users` is never
+# `erasure` is applied by anonymize_user() (MAIR-289, liquibase/repeatable/users/anonymize_user.sql),
+# run by the compliance service of the instance: the Resend contact first (it needs the e-mail), then
+# anonymize_user(), then the S3 objects, the Redis keys and the backup key. An administrator's
+# deletion archives the account; an administrator's erasure and the accounts archived longer than the
+# `users` retention policy (1 year by default, set per instance, fn_archived_overdue_users) are meant
+# to go through that service; until it erases the listed accounts, the retention job keeps anonymizing
+# them (fn_apply_retention_policies, without the Resend, S3, Redis and backup key steps). `users` is never
 # hard-deleted. export_user_data() exports, for the right of access, every row that references the
 # user. Decisions recorded in the notes (MAIR-289): direct conversations stay for the other
 # participant, private events of the user are deleted, the other events, the groups and the
 # projects are handed over to an administrator, the training records are kept.
 #
 # IP addresses (access_logs, connection_logs, sessions): kept for security (decision of MAIR-290);
-# the future per-instance compliance scanner removes them past their period, and the backups that
-# hold them are encrypted.
+# removed past their period by the retention policies, which the compliance service of the instance
+# also applies when its scan finds rows past their period, and the backups that hold them are
+# encrypted. Data left on an anonymized account is purged by that service (fn_purge_erased_user_data).
 
 version: 1
 
@@ -70,7 +75,7 @@ tables:
       action: {category: activity, erasure: keep, visibility: internal}
       result: {category: activity, erasure: keep, visibility: internal}
       reason: {category: activity, erasure: keep, visibility: internal}
-      ip_address: {category: connection, erasure: keep, visibility: internal, note: "kept for security (MAIR-290 decision); removed by the future per-instance compliance scanner, encrypted in backups"}
+      ip_address: {category: connection, erasure: keep, visibility: internal, note: "kept for security (MAIR-290 decision); removed past the retention period (retention job and compliance service), encrypted in backups"}
       timestamp: {category: activity, erasure: keep, visibility: internal}
     not_personal: [id]
 
@@ -81,9 +86,9 @@ tables:
 
   connection_logs:
     personal:
-      session_id: {category: connection, erasure: keep, visibility: internal, note: "security log (retention_policies: 1 year, COLD_STORAGE, not applied yet: MAIR-236)"}
+      session_id: {category: connection, erasure: keep, visibility: internal, note: "security log, deleted after the retention period (retention_policies: 1 year, DELETE)"}
       user_id: {category: identifier, erasure: keep, visibility: internal}
-      ip_address: {category: connection, erasure: keep, visibility: internal, note: "kept for security (MAIR-290 decision); removed by the future per-instance compliance scanner, encrypted in backups"}
+      ip_address: {category: connection, erasure: keep, visibility: internal, note: "kept for security (MAIR-290 decision); removed past the retention period (retention job and compliance service), encrypted in backups"}
       device_info: {category: connection, erasure: keep, visibility: internal}
       timestamp: {category: connection, erasure: keep, visibility: internal}
       action_type: {category: connection, erasure: keep, visibility: internal}
@@ -190,6 +195,13 @@ tables:
       owner_id: {category: identifier, erasure: anonymize, visibility: members, note: "handed over to an administrator at erasure (MAIR-289)"}
       description: {category: content, erasure: keep, visibility: members, note: "free text written by agents, may name people: shared with the group, kept"}
     not_personal: [id, name, created_at, color]
+
+  message_attachments:
+    personal:
+      uploader_id: {category: identifier, erasure: anonymize, visibility: members, note: "who attached the file; the reference stays and points to the anonymized users row, like messages.owner_id. Pending uploads (no message) are deleted at erasure"}
+      file_name: {category: content, erasure: keep, visibility: members, note: "name given by the agent, may name people: shared with the conversation like the message"}
+      created_at: {category: activity, erasure: keep, visibility: members}
+    not_personal: [id, conversation_id, message_id, object_key, content_type, size_bytes]
 
   message_business_links:
     not_personal: [id, message_id, project_id, task_id, event_id]
@@ -497,7 +509,7 @@ tables:
 
   users_audit_log:
     personal:
-      user_id: {category: identifier, erasure: keep, visibility: internal, note: "audit evidence, append-only (retention_policies: 10 years, COLD_STORAGE, not applied yet: MAIR-236)"}
+      user_id: {category: identifier, erasure: keep, visibility: internal, note: "audit evidence, append-only, deleted after the retention period (retention_policies: 10 years, DELETE)"}
       action_type: {category: activity, erasure: keep, visibility: internal}
       action_date: {category: activity, erasure: keep, visibility: internal}
       action_by: {category: identifier, erasure: keep, visibility: internal}
