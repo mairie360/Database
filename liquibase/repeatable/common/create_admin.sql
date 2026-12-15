@@ -144,7 +144,7 @@ BEGIN
     PERFORM seed_admin_account(v_email, v_password, lower(v_allow) = 'true');
 
     -- The legacy plaintext template password was the last row the password guard could not
-    -- cover (releases/v4.1.0/03): once the seed has hashed or replaced it, validate the guard.
+    -- cover (releases/v4.2.0/01): once the seed has hashed or replaced it, validate the guard.
     IF EXISTS (
         SELECT 1 FROM pg_constraint
         WHERE conname = 'chk_users_password_hashed' AND NOT convalidated

@@ -91,7 +91,7 @@ SELECT is(
 SELECT is((SELECT count(*)::INT FROM messages WHERE conversation_id IN (100, 101)), 3, 'Messages are preserved');
 SELECT is((SELECT count(*)::INT FROM course_attachments WHERE module_id = 100), 1, 'Course attachments are preserved');
 SELECT is((SELECT count(*)::INT FROM access_logs WHERE user_id IN (100, 101)), 2, 'Access logs are preserved');
--- MAIR-1291 (mair-1291-01, releases/v4.1.0): a legacy plaintext password is cleared; the
+-- MAIR-1291 (mair-1291-01, releases/v4.2.0): a legacy plaintext password is cleared; the
 -- account sets a new one through the forgotten-password link.
 SELECT is((SELECT password::TEXT FROM users WHERE id = 105), NULL, 'mair-1291-01 clears a legacy plaintext password');
 
@@ -99,7 +99,7 @@ SELECT is((SELECT password::TEXT FROM users WHERE id = 105), NULL, 'mair-1291-01
 --- Releases applied on existing data
 ---
 -- Test 13: rel-1.6.0-01 (releases/v2.0.0) left the password guard NOT VALID while a plaintext
--- password remained; mair-1291-01 (releases/v4.1.0) cleared it and validated the guard.
+-- password remained; mair-1291-01 (releases/v4.2.0) cleared it and validated the guard.
 SELECT is(
     (SELECT string_agg(conname::TEXT, ', ') FROM pg_constraint
      WHERE connamespace = 'public'::regnamespace AND NOT convalidated),
@@ -216,7 +216,7 @@ SELECT ok(
 -- v4.0.0 before the prod release, so their intermediate tags are gone.
 SELECT results_eq(
     $$SELECT tag FROM databasechangelog WHERE tag IS NOT NULL ORDER BY orderexecuted$$,
-    $$VALUES ('v1.3.0'::VARCHAR), ('v2.0.0'), ('v3.0.0'), ('v3.1.0'), ('v3.4.0'), ('v4.0.0'), ('v4.1.0')$$,
+    $$VALUES ('v1.3.0'::VARCHAR), ('v2.0.0'), ('v3.0.0'), ('v3.1.0'), ('v3.4.0'), ('v4.0.0'), ('v4.1.0'), ('v4.2.0')$$,
     'The database is tagged with the git tags, in order'
 );
 
