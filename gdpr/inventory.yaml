@@ -505,7 +505,7 @@ tables:
       first_connect: {category: account, erasure: keep, visibility: internal}
       biography: {category: content, erasure: anonymize, visibility: internal, audit_log: false}
       job_title: {category: identity, erasure: anonymize, visibility: internal, audit_log: false, note: "function of the agent shown on its Settings profile, cleared at erasure"}
-      service_id: {category: account, erasure: anonymize, visibility: admin, note: "service of the agent in the mairie (MAIR-923), cleared at erasure"}
+      service_id: {category: account, erasure: anonymize, visibility: admin, note: "service of the agent in the mairie (MAIR-923), cleared at erasure; one left on an anonymized account is reported by fn_compliance_scan() and cleared by fn_purge_erased_user_data() (MAIR-1315)"}
 
   users_audit_log:
     personal:
