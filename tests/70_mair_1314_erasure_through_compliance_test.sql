@@ -68,14 +68,16 @@ SELECT results_eq(
 
 -- Tests 7-8: no service lists them yet, so the retention run keeps anonymizing them
 -- (fn_anonymize_archived_users), and an anonymized account is no longer listed.
-SELECT ok(
-    (SELECT affected FROM fn_apply_retention_policies() WHERE table_name = 'users') >= 1
-    AND is_user_anonymized(13141) AND NOT is_user_anonymized(13142),
-    'mair_1314 the retention run still anonymizes the account archived for longer than the policy'
+-- Two statements: is_user_anonymized() is STABLE, so in the statement of the run it would still
+-- see the account as it was before.
+SELECT cmp_ok(
+    (SELECT affected FROM fn_apply_retention_policies() WHERE table_name = 'users'), '>=', 1::bigint,
+    'mair_1314 the retention run still anonymizes the archived accounts past the policy'
 );
 SELECT ok(
-    13141 NOT IN (SELECT fn_archived_overdue_users()),
-    'mair_1314 the anonymized account is no longer listed for the compliance service'
+    is_user_anonymized(13141) AND NOT is_user_anonymized(13142)
+    AND 13141 NOT IN (SELECT fn_archived_overdue_users()),
+    'mair_1314 only the old archive is anonymized, and it is no longer listed for the compliance service'
 );
 
 ---
