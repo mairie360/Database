@@ -4,7 +4,7 @@ name: database-bench
 
 services:
   database:
-    image: postgres:18.6-bookworm@sha256:f1ea2a1a4fb7b68d4836be1fdcb8a6466a89b072158bf9d97663600538c294c5
+    image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
@@ -35,7 +35,7 @@ services:
       - LIQUIBASE_COMMAND_PASSWORD=password
       - LIQUIBASE_COMMAND_CHANGELOG_FILE=changelog.xml
       - LIQUIBASE_COMMAND_DRIVER=org.postgresql.Driver
-      - LIQUIBASE_SEARCH_PATH=/workspace/liquibase,/workspace/liquibase/releases/v1.3.0,/workspace/liquibase/releases/v2.0.0,/workspace/liquibase/releases/v3.0.0,/workspace/liquibase/releases/v3.1.0,/workspace/liquibase/releases/v3.4.0,/workspace/liquibase/repeatable,/workspace/liquibase/releases/v4.0.0,/workspace/liquibase/releases/v4.1.0
+      - LIQUIBASE_SEARCH_PATH=/workspace/liquibase,/workspace/liquibase/releases/v1.3.0,/workspace/liquibase/releases/v2.0.0,/workspace/liquibase/releases/v3.0.0,/workspace/liquibase/releases/v3.1.0,/workspace/liquibase/releases/v3.4.0,/workspace/liquibase/repeatable,/workspace/liquibase/releases/v4.0.0,/workspace/liquibase/releases/v4.1.0,/workspace/liquibase/releases/v4.2.0
     depends_on:
       database:
         condition: service_healthy
@@ -49,4 +49,6 @@ services:
       -Dcompliance_api_password=password
       -Dmairie360_api_password=password
       -Dauth_api_password=password
+      -Dmetrics_exporter_password=password
+      -Dretention_job_password=password
       -Dallow_template_admin=true

@@ -43,12 +43,13 @@ SELECT is_empty(
     'users_audit_log holds no column marked audit_log: false (password, photo...)'
 );
 
--- Test 4: the audit still records the other columns, the change included.
+-- Test 4: the audit still records the other columns, and which excluded columns changed
+-- (MAIR-1423: the first name is identity, excluded since then).
 SELECT is(
-    (SELECT previous_data->>'first_name' || ' -> ' || (new_data->>'first_name')
+    (SELECT (previous_data->>'is_archived') || ' ' || (new_data->'redacted_changes')::TEXT
        FROM users_audit_log WHERE user_id = 9700 AND action_type = 'UPDATE'),
-    'Audit -> Audited',
-    'the audit log keeps the columns that are not excluded, before and after the change'
+    'false ["first_name", "password", "photo"]',
+    'the audit log keeps the columns that are not excluded, and the names of the excluded ones that changed'
 );
 
 -- Test 5: every excluded column exists, so the exclusion is not a typo.
