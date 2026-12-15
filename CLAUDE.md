@@ -127,10 +127,10 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
   preferences (MAIR-823), the answer of a member to an event invitation (MAIR-1122) and the welcome
   tour state (MAIR-1176).
 - `releases/v4.1.0/` — MAIR-1228 (trigram indexes of the global search), MAIR-1231 (`users.job_title`).
-- `releases/v4.2.0/` — MAIR-1291 (legacy plaintext passwords cleared), MAIR-1321 (`message_attachments`: files of
-  the messages in the object storage of the API, pending until a message of the same conversation names them; pending
-  rows of an erased user are deleted by `anonymize_user()`), MAIR-1337 (trigram index of the course
-  description).
+- `releases/v4.2.0/` — MAIR-1291 (legacy plaintext passwords cleared), MAIR-1321 (`message_attachments`: files of the
+  messages in the object storage of the API, pending until a message of the same conversation names them; pending rows
+  of an erased user are deleted by `anonymize_user()`), MAIR-1337 (trigram index of the course description), MAIR-1314
+  (`refused` state of `erasure_steps`).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -573,6 +573,10 @@ What each former schema version did, in order:
    `COALESCE(description, '')`, the exact expression the e-learning search of Mairie360_API matches (`title ILIKE …
    OR COALESCE(description, '') ILIKE …`): an OR plans through indexes only when both sides have one. Mairie360_API
    must keep writing that expression. Index only. Test `tests/69_courses_description_trigram_test.sql`.
+48. **`mair-1314-01`** (`releases/v4.2.0/04`) — terminal `refused` state of `erasure_steps.status`: the
+   compliance service records an erasure `anonymize_user()` would refuse instead of retrying it forever, and runs no
+   step outside the database for it. Expand only (the CHECK accepts one more value); the rollback turns `refused`
+   rows back into `failed`. Test `tests/70_mair_1314_erasure_through_compliance_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
@@ -771,9 +775,14 @@ guard `fn_protect_audit_log` lets only that rewrite through, under the transacti
 `mairie360.audit_pseudonymize`). It returns `{ user_id, already_anonymized, handed_over_to,
 deleted_private_events, revoked_sessions }`: Core publishes the sessions to the revocation list.
 Refused for id 1 and without another active admin; idempotent; `restore_user()` refuses an
-anonymized account (`is_user_anonymized()`). `fn_anonymize_archived_users(interval)` runs it on the
-accounts archived (last `ARCHIVE` of the audit log) for longer than the `users` policy, through
-`fn_apply_retention_policies()` (`ANONYMIZE`). `export_user_data(p_user_id INT) RETURNS JSONB`
+anonymized account (`is_user_anonymized()`). The erasure goes through the compliance service:
+the business API first asks `fn_erasure_refusal(user_id)` (`unknown_user`, `seeded_admin`, `no_admin` or NULL,
+read-only) and the compliance service runs the Resend step, then `anonymize_user()`, then S3, Redis and the
+backup key. The accounts archived (last `ARCHIVE` of the audit log) for longer than the `users` policy are
+listed by `fn_archived_overdue_users()`, for the compliance service to erase them the same way. Until it
+does, `fn_apply_retention_policies()` keeps anonymizing them (`fn_anonymize_archived_users(interval)`, the
+`ANONYMIZE` policy): without that call nothing would erase them; remove it once the compliance service
+erases the listed accounts. `export_user_data(p_user_id INT) RETURNS JSONB`
 (`core_api`) returns the users row without password and, per foreign key to `users` plus the audit
 and moderation logs, the rows of the user without credentials; where the user only authored the
 action (`users_audit_log.action_by`, `messaging_moderation_log.performed_by`) the snapshots /
