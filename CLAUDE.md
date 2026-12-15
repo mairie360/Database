@@ -782,11 +782,7 @@ backup key. The accounts archived (last `ARCHIVE` of the audit log) for longer t
 listed by `fn_archived_overdue_users()`, for the compliance service to erase them the same way. Until it
 does, `fn_apply_retention_policies()` keeps anonymizing them (`fn_anonymize_archived_users(interval)`, the
 `ANONYMIZE` policy): without that call nothing would erase them; remove it once the compliance service
-erases the listed accounts. What the scan reports as
-`erased_user_data` is removed by `fn_purge_erased_user_data()` (`compliance_api`): rows left in the tables
-`fn_erased_user_tables()` lists (shared with the scan) and identity columns left on an anonymized account,
-cleared like `anonymize_user()` does with its audit rows pseudonymized again; `compliance_api` also runs
-`fn_apply_retention_policies()` on a `retention_overdue` finding. Test `tests/71_mair_1315_purge_erased_user_data_test.sql`. `export_user_data(p_user_id INT) RETURNS JSONB`
+erases the listed accounts. `export_user_data(p_user_id INT) RETURNS JSONB`
 (`core_api`) returns the users row without password and, per foreign key to `users` plus the audit
 and moderation logs, the rows of the user without credentials; where the user only authored the
 action (`users_audit_log.action_by`, `messaging_moderation_log.performed_by`) the snapshots /
