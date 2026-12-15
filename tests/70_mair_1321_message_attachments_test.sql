@@ -1,7 +1,7 @@
 BEGIN;
 SELECT plan(14);
 
--- Attachments of the messages (releases/v4.1.0/03): one row per file signed for a conversation,
+-- Attachments of the messages (releases/v4.2.0/02): one row per file signed for a conversation,
 -- named by a message of that conversation only, removed at erasure while still pending.
 
 CREATE FUNCTION pg_temp.run_as(p_role TEXT, p_sql TEXT) RETURNS TEXT AS $$
