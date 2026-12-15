@@ -2,7 +2,7 @@ BEGIN;
 SELECT plan(22);
 
 -- Erasure and export of a user's data (MAIR-289, epic MAIR-284): anonymize_user(),
--- the archived accounts past the `users` retention policy (fn_archived_overdue_users), export_user_data().
+-- fn_anonymize_archived_users() through the `users` retention policy, export_user_data().
 -- The inventory is loaded into gdpr_test.inventory (tests/gdpr/inventory_to_sql.py).
 
 -- A marker user with unique values, an administrator to hand its objects over to, a colleague.
@@ -139,10 +139,11 @@ SELECT ok(
     'no data of another user reaches the export (moderated content, audit snapshots)'
 );
 
--- Test 9: the audit rows are kept, their identity hashed.
+-- Test 9: the audit rows are kept, without a clear identity (not copied since MAIR-1423, hashed in
+-- the rows written before).
 SELECT ok(
-    (SELECT bool_and(new_data ->> 'email' LIKE 'sha256:%') AND count(*) >= 3 FROM users_audit_log WHERE user_id = 9800),
-    'the audit rows stay, with the identity replaced by a hash'
+    (SELECT bool_and(coalesce(new_data ->> 'email', 'sha256:') LIKE 'sha256:%') AND count(*) >= 3 FROM users_audit_log WHERE user_id = 9800),
+    'the audit rows stay, without the identity in clear'
 );
 -- Test 10 (review of #166, CWE-759): the hash is salted, so the identity cannot be found back by
 -- hashing a guess with the public inputs (user id, key).
@@ -195,7 +196,7 @@ SELECT throws_ok('SELECT restore_user(9800)', '23001', NULL, 'an anonymized acco
 SELECT throws_ok('SELECT anonymize_user(1)', '23001', NULL, 'the seeded administrator cannot be anonymized');
 
 ---
---- 3. ARCHIVED ACCOUNTS: listed for the compliance service past the retention policy
+--- 3. ARCHIVED ACCOUNTS: anonymized by the retention policy
 ---
 INSERT INTO users (id, first_name, last_name, email, password)
 VALUES (9803, 'Oldarchivedzz', 'Account', 'old.archived.zz@example.com', NULL),
@@ -211,17 +212,15 @@ ALTER TABLE users_audit_log ENABLE TRIGGER tr_immutable_audit;
 SELECT is((SELECT retention_period FROM retention_policies WHERE table_name = 'users'), interval '1 year',
           'archived accounts are anonymized after 1 year by default, read from retention_policies');
 
--- Tests 21-22: the retention run leaves them to the compliance service, which reads the old
--- archive only from fn_archived_overdue_users().
+-- Tests 21-22: fn_apply_retention_policies() anonymizes the old archive only.
 SELECT is(
-    (SELECT count(*)::INT FROM fn_apply_retention_policies() WHERE table_name = 'users'),
-    0,
-    'the retention run no longer anonymizes archived accounts itself'
+    (SELECT affected FROM fn_apply_retention_policies() WHERE table_name = 'users'),
+    1::bigint,
+    'the retention run anonymizes the account archived for longer than the period'
 );
 SELECT ok(
-    NOT is_user_anonymized(9803) AND NOT is_user_anonymized(9804)
-    AND 9803 IN (SELECT fn_archived_overdue_users()) AND 9804 NOT IN (SELECT fn_archived_overdue_users()),
-    'only the account archived for longer than the period is listed for the compliance service'
+    is_user_anonymized(9803) AND NOT is_user_anonymized(9804),
+    'the recently archived account keeps its identity'
 );
 
 SELECT * FROM finish();
