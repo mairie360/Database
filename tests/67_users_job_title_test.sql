@@ -2,7 +2,7 @@ BEGIN;
 SELECT plan(11);
 
 -- MAIR-1231: function (job title) of an agent, edited on its Settings profile (releases/v4.1.0).
--- Plain text of 1 to 100 characters, copied into the audit log like the other identity columns,
+-- Plain text of 1 to 100 characters, kept out of the audit log like the other identity columns (MAIR-1423),
 -- cleared and pseudonymized at erasure, and watched by the compliance scan.
 
 SELECT col_type_is('users', 'job_title', 'character varying(100)', 'users.job_title is a VARCHAR(100)');
@@ -28,9 +28,10 @@ SELECT lives_ok(
     'a job title of 1 to 100 characters is stored');
 
 SELECT ok(
-    EXISTS (SELECT 1 FROM users_audit_log WHERE user_id = 9870
-            AND previous_data ->> 'job_title' = 'Chargée de mission voirie'),
-    'the audit log keeps the previous job title, like the other identity columns');
+    EXISTS (SELECT 1 FROM users_audit_log WHERE user_id = 9870 AND new_data -> 'redacted_changes' ? 'job_title')
+    AND NOT EXISTS (SELECT 1 FROM users_audit_log WHERE user_id = 9870
+                    AND (previous_data ? 'job_title' OR new_data ? 'job_title')),
+    'the audit log records that the job title changed, never its value, like the other identity columns (MAIR-1423)');
 
 SELECT anonymize_user(9870);
 
