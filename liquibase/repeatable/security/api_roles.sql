@@ -2,6 +2,10 @@
 -- reserved to Liquibase; each API connects with its own role, whose
 -- privileges are defined in security/api_grants.sql.
 --
+-- The platform now runs two APIs on this schema, besides the compliance service: the
+-- business API connects as `mairie360_api` and the authentication API as `auth_api`.
+-- The five roles of the former per-domain APIs stay until nothing connects with them.
+--
 -- Passwords are Liquibase changelog parameters, passed by the migration job
 -- as -D<role>_password (see Devops/Deploiment, charts/liquibase job.yaml).
 -- This changeset runs on every update, so rotating a password in the secret
@@ -42,6 +46,12 @@ BEGIN
             $pwd$),
             ('compliance_api', $pwd$
                 ${compliance_api_password}
+            $pwd$),
+            ('mairie360_api', $pwd$
+                ${mairie360_api_password}
+            $pwd$),
+            ('auth_api', $pwd$
+                ${auth_api_password}
             $pwd$)
         ) AS r(name, password)
     LOOP

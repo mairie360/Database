@@ -126,6 +126,7 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
   mentions of everyone and of groups), then the Projects V2 schema (epic MAIR-822), the Settings V2
   preferences (MAIR-823), the answer of a member to an event invitation (MAIR-1122) and the welcome
   tour state (MAIR-1176).
+- `releases/v4.1.0/` — MAIR-1228 (trigram indexes of the global search), MAIR-1231 (`users.job_title`).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -551,6 +552,10 @@ What each former schema version did, in order:
    `BOOLEAN`, nullable (NULL = not done yet), no backfill so existing accounts see the tour once. Written by Core
    (`PATCH /user/me/preferences/`) through its existing grants, erased with the preferences row by `anonymize_user()`,
    exported by `export_user_data()`. Test `tests/65_onboarding_completed_test.sql` and the upgrade test.
+45. **`mair-1228-01`** (`releases/v4.1.0/01`) — trigram GIN indexes of the global search (MAIR-1228): every business
+   API's `GET /v1/search` matches `<column> ILIKE '%term%'` on `projects.title` / `description`, `tasks.title`,
+   `events.name`, `conversations.title`, `messages.content` and `courses.title`; users already have
+   `idx_users_search_text_trgm`. Indexes only, no change an older API sees. Test `tests/66_global_search_trigram_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
@@ -665,6 +670,27 @@ Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
   seeded with `-Dallow_template_admin=true` (both compose files here; e2e and the
   API/BFF test stacks must pass it too). Without credentials nor that flag the
   migration fails while `id = 1` is missing or still the template account.
+- **Roles of the two APIs of the merged platform.** `mairie360_api` (the single business API) and
+  `auth_api` (the authentication API) are created next to the per-API roles below, which stay until
+  nothing connects with them. Each has its own section at the end of `api_grants.sql`.
+  `auth_api` only reaches accounts, sessions and second factors, column by column: it reads the
+  credentials and state a sign-in checks, updates `users (password, first_connect, email)`,
+  inserts, rotates and revokes sessions, renames a passkey and acknowledges a stolen-session alert
+  (the two things its sign-in screens let an agent do on their account), and has no privilege on a business table, on
+  `check_access()` nor on account management. `mairie360_api` holds the business domains and
+  manages accounts, but never reads `users.password` (left out of its grant on `users` and on the
+  three views that carry its columns: checking a password is the authentication API's business),
+  never opens, rotates nor deletes a session (it only sets `revoked_at`), and only closes a
+  stolen-session alert. `tests/68_mair_1239_api_roles_test.sql` runs, as each role, one statement
+  per privilege on every column of every relation of `public` and compares what passes with a
+  matrix written in the test: **a new table or grant for one of these roles must be added to that
+  matrix**, or the suite fails. Mind the wildcard entries (`*`, `* but password`): a column added
+  to a table a role reaches as a whole is granted and expected at once, so the suite passes
+  without a matrix edit. Decide for each role whether it may read and write the new column, and
+  turn the entry into an explicit list when it may not (as for `users.password`). It also pins their sequences and the `SECURITY DEFINER`
+  functions they may call, signature by signature. Several roles may write `sessions.revoked_at`;
+  `tr_00_keep_session_revocation` keeps the first date, so none of them can reopen a session. `api_grants.sql` now also revokes the function privileges of the API
+  roles before it grants them again.
 - **Sessions** have server-computed expiration and archive/logout triggers
   (`repeatable/sessions/*`, `auth/fn_logout_on_archive.sql`).
 - **Per-API Postgres roles (MAIR-114).** `core_api`, `project_api`,
