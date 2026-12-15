@@ -127,6 +127,7 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
   preferences (MAIR-823), the answer of a member to an event invitation (MAIR-1122) and the welcome
   tour state (MAIR-1176).
 - `releases/v4.1.0/` — MAIR-1228 (trigram indexes of the global search), MAIR-1231 (`users.job_title`).
+- `releases/v4.2.0/` — MAIR-1291 (legacy plaintext passwords cleared), MAIR-1314 (`refused` state of `erasure_steps`).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -504,7 +505,9 @@ What each former schema version did, in order:
    (epic MAIR-827), expand only, rollback per changeset. `courses.source` (`internal` by default or `platform`,
    `chk_courses_source`): a course of the mairie or one provided with Mairie360. `user_courses.last_activity_at`
    (`TIMESTAMP`, backfilled with the latest start / completion date, index `(user_id, last_activity_at DESC)`), set by
-   `fn_update_user_course_progress` at every module write. `elearning_settings`, a single row (`id = 1`) holding
+   `fn_update_user_course_progress` at every module write; a module set back to not completed (the learner
+   un-ticks it) sends a completed enrolment back to `in_progress` and clears its `completed_at`
+   (`tests/69_mair_1323_module_uncompletion_test.sql`). `elearning_settings`, a single row (`id = 1`) holding
    `annual_goal_minutes` (600 by default), the yearly training goal shown to the agents. `course_reminders` (`course_id`,
    `user_id` `ON DELETE CASCADE`, `sent_by` `ON DELETE SET NULL`, `sent_at`): an administrator reminds the agents late
    on a mandatory course; `anonymize_user()` deletes the reminders of the erased agent. `elearning_api` writes
@@ -556,7 +559,14 @@ What each former schema version did, in order:
    API's `GET /v1/search` matches `<column> ILIKE '%term%'` on `projects.title` / `description`, `tasks.title`,
    `events.name`, `conversations.title`, `messages.content` and `courses.title`; users already have
    `idx_users_search_text_trgm`. Indexes only, no change an older API sees. Test `tests/66_global_search_trigram_test.sql`.
-46. **`mair-1314-01`** (`releases/v4.1.0/03`) — terminal `refused` state of `erasure_steps.status`: the
+46. **`mair-1291-01`** (`releases/v4.2.0/01`) — legacy plaintext passwords cleared (MAIR-1291): the authentication
+   API refuses every stored value that is not an argon2id hash, so `users.password` is set to `NULL` where it is not
+   one (the account goes through the forgotten-password link) and `chk_users_password_hashed` is validated (by
+   `create_admin.sql` once the seed has hashed or replaced it, when the changeset could not). The plaintext template
+   admin of instances created before MAIR-169 is left to `seed_admin_account()`, which recognises it by that password. No
+   rollback (the plaintext values are gone). `migrate_legacy_password()` stays for older APIs but has nothing left to
+   migrate. Tests `tests/69_mair_1291_plaintext_passwords_test.sql` and the upgrade test (account 105).
+47. **`mair-1314-01`** (`releases/v4.2.0/NN`) — terminal `refused` state of `erasure_steps.status`: the
    compliance service records an erasure `anonymize_user()` would refuse instead of retrying it forever, and runs no
    step outside the database for it. Expand only (the CHECK accepts one more value); the rollback turns `refused`
    rows back into `failed`. Test `tests/70_mair_1314_erasure_through_compliance_test.sql`.
@@ -697,6 +707,13 @@ Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
   roles before it grants them again.
 - **Sessions** have server-computed expiration and archive/logout triggers
   (`repeatable/sessions/*`, `auth/fn_logout_on_archive.sql`).
+- **Maintenance roles.** `metrics_exporter` (member of `pg_monitor`, no table of the schema) and
+  `retention_job` (`SELECT (table_name, retention_period)` and `UPDATE (retention_period)` on
+  `retention_policies`, `EXECUTE` on `fn_apply_retention_policies()` only) are the login roles of
+  Deploiment's Postgres exporter and retention CronJob, so neither runs as the superuser.
+  `repeatable/security/maintenance_roles.sql` (`runAlways`, after `api_grants.sql`) creates them from
+  `-Dmetrics_exporter_password` / `-Dretention_job_password` like the API roles, and revokes then
+  grants again on every run. `tests/69_mair_1301_maintenance_roles_test.sql`.
 - **Per-API Postgres roles (MAIR-114).** `core_api`, `project_api`,
   `calendar_api`, `message_api`, `elearning_api` and `compliance_api`
   (MAIR-556, shared grants only: JWT middleware + `check_access`) are created by
@@ -801,9 +818,10 @@ the purge of `mair-286-01`.
   `tests/test.Dockerfile` (pg 16 + Liquibase 4.25.1), `liquibase/Dockerfile`
   (Liquibase 5.0.4 pinned by digest, JDBC driver checked by sha256, no test
   tooling).
-- `liquibase/liquibase.properties` and `.env` are stale (old db name
-  `mairie_360_database`, host `postgres`); the compose files inject
-  `LIQUIBASE_COMMAND_*` env vars and use db `core` instead.
+- No credential file is tracked: `.env` and `liquibase/liquibase.properties` are gitignored and only
+  their `.example` copies (no value) are committed; the compose files do not read them, they inject
+  `LIQUIBASE_COMMAND_*` env vars and use db `core`. `./no_default_credentials_test.sh` (run by
+  `./test.sh`) keeps it that way.
 - `DATABASE.md` is an early design sketch and does **not** match the shipped
   schema (e.g. it shows a `modules` table and a bcrypt `CHAR(60)` password;
   `01__init_tables.sql` is authoritative). Treat the `releases/` SQL as the source
