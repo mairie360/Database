@@ -126,9 +126,10 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
   mentions of everyone and of groups), then the Projects V2 schema (epic MAIR-822), the Settings V2
   preferences (MAIR-823), the answer of a member to an event invitation (MAIR-1122) and the welcome
   tour state (MAIR-1176).
-- `releases/v4.1.0/` — MAIR-1228 (trigram indexes of the global search), MAIR-1231 (`users.job_title`), MAIR-1321
-  (`message_attachments`: files of the messages in the object storage of the API, pending until a message of the same
-  conversation names them; pending rows of an erased user are deleted by `anonymize_user()`).
+- `releases/v4.1.0/` — MAIR-1228 (trigram indexes of the global search), MAIR-1231 (`users.job_title`).
+- `releases/v4.2.0/` — MAIR-1291 (legacy plaintext passwords cleared), MAIR-1321 (`message_attachments`: files of
+  the messages in the object storage of the API, pending until a message of the same conversation names them; pending
+  rows of an erased user are deleted by `anonymize_user()`).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -560,6 +561,13 @@ What each former schema version did, in order:
    API's `GET /v1/search` matches `<column> ILIKE '%term%'` on `projects.title` / `description`, `tasks.title`,
    `events.name`, `conversations.title`, `messages.content` and `courses.title`; users already have
    `idx_users_search_text_trgm`. Indexes only, no change an older API sees. Test `tests/66_global_search_trigram_test.sql`.
+46. **`mair-1291-01`** (`releases/v4.2.0/01`) — legacy plaintext passwords cleared (MAIR-1291): the authentication
+   API refuses every stored value that is not an argon2id hash, so `users.password` is set to `NULL` where it is not
+   one (the account goes through the forgotten-password link) and `chk_users_password_hashed` is validated (by
+   `create_admin.sql` once the seed has hashed or replaced it, when the changeset could not). The plaintext template
+   admin of instances created before MAIR-169 is left to `seed_admin_account()`, which recognises it by that password. No
+   rollback (the plaintext values are gone). `migrate_legacy_password()` stays for older APIs but has nothing left to
+   migrate. Tests `tests/69_mair_1291_plaintext_passwords_test.sql` and the upgrade test (account 105).
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
@@ -804,9 +812,10 @@ the purge of `mair-286-01`.
   `tests/test.Dockerfile` (pg 16 + Liquibase 4.25.1), `liquibase/Dockerfile`
   (Liquibase 5.0.4 pinned by digest, JDBC driver checked by sha256, no test
   tooling).
-- `liquibase/liquibase.properties` and `.env` are stale (old db name
-  `mairie_360_database`, host `postgres`); the compose files inject
-  `LIQUIBASE_COMMAND_*` env vars and use db `core` instead.
+- No credential file is tracked: `.env` and `liquibase/liquibase.properties` are gitignored and only
+  their `.example` copies (no value) are committed; the compose files do not read them, they inject
+  `LIQUIBASE_COMMAND_*` env vars and use db `core`. `./no_default_credentials_test.sh` (run by
+  `./test.sh`) keeps it that way.
 - `DATABASE.md` is an early design sketch and does **not** match the shipped
   schema (e.g. it shows a `modules` table and a bcrypt `CHAR(60)` password;
   `01__init_tables.sql` is authoritative). Treat the `releases/` SQL as the source
