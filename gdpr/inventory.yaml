@@ -46,8 +46,9 @@
 # run by the compliance service of the instance: the Resend contact first (it needs the e-mail), then
 # anonymize_user(), then the S3 objects, the Redis keys and the backup key. An administrator's
 # deletion archives the account; an administrator's erasure and the accounts archived longer than the
-# `users` retention policy (1 year by default, set per instance, fn_archived_overdue_users) both go
-# through that service. `users` is never
+# `users` retention policy (1 year by default, set per instance, fn_archived_overdue_users) are meant
+# to go through that service; until it erases the listed accounts, the retention job keeps anonymizing
+# them (fn_apply_retention_policies, without the Resend, S3, Redis and backup key steps). `users` is never
 # hard-deleted. export_user_data() exports, for the right of access, every row that references the
 # user. Decisions recorded in the notes (MAIR-289): direct conversations stay for the other
 # participant, private events of the user are deleted, the other events, the groups and the

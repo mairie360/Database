@@ -3,8 +3,8 @@ SELECT plan(11);
 
 -- The erasure of an agent goes through the compliance service. The database gives it a
 -- read-only pre-check of anonymize_user() (fn_erasure_refusal), the archived accounts past their
--- retention by id (fn_archived_overdue_users) and a terminal `refused` state of the erasure steps;
--- the retention run no longer anonymizes archived accounts itself.
+-- retention by id (fn_archived_overdue_users) and a terminal `refused` state of the erasure steps.
+-- Until the compliance service erases those accounts, the retention run still anonymizes them.
 
 -- Runs `p_sql` as `p_role` and returns 'ok' or the SQLSTATE it raised (same helper as 42_*).
 CREATE FUNCTION pg_temp.run_as(p_role TEXT, p_sql TEXT) RETURNS TEXT AS $$
@@ -66,13 +66,17 @@ SELECT results_eq(
     'mair_1314 only the account archived for longer than the policy is listed'
 );
 
--- Test 7: the retention run leaves it to the compliance service.
-SELECT is(
-    (SELECT count(*)::INT FROM fn_apply_retention_policies() WHERE table_name = 'users'),
-    0,
-    'mair_1314 the retention run does not anonymize the archived account'
+-- Tests 7-8: no service lists them yet, so the retention run keeps anonymizing them
+-- (fn_anonymize_archived_users), and an anonymized account is no longer listed.
+SELECT ok(
+    (SELECT affected FROM fn_apply_retention_policies() WHERE table_name = 'users') >= 1
+    AND is_user_anonymized(13141) AND NOT is_user_anonymized(13142),
+    'mair_1314 the retention run still anonymizes the account archived for longer than the policy'
 );
-SELECT ok(NOT is_user_anonymized(13141), 'mair_1314 the archived account keeps its e-mail for the Resend step');
+SELECT ok(
+    13141 NOT IN (SELECT fn_archived_overdue_users()),
+    'mair_1314 the anonymized account is no longer listed for the compliance service'
+);
 
 ---
 --- 3. TERMINAL REFUSED STATE AND GRANTS

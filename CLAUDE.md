@@ -772,15 +772,16 @@ anonymized account (`is_user_anonymized()`). The erasure goes through the compli
 the business API first asks `fn_erasure_refusal(user_id)` (`unknown_user`, `seeded_admin`, `no_admin` or NULL,
 read-only) and the compliance service runs the Resend step, then `anonymize_user()`, then S3, Redis and the
 backup key. The accounts archived (last `ARCHIVE` of the audit log) for longer than the `users` policy are
-listed by `fn_archived_overdue_users()` and erased the same way by the compliance service;
-`fn_apply_retention_policies()` only logs a NOTICE for the `ANONYMIZE` policy, and
-`fn_anonymize_archived_users(interval)` is no longer called (kept for the release in prod). `export_user_data(p_user_id INT) RETURNS JSONB`
+listed by `fn_archived_overdue_users()`, for the compliance service to erase them the same way. Until it
+does, `fn_apply_retention_policies()` keeps anonymizing them (`fn_anonymize_archived_users(interval)`, the
+`ANONYMIZE` policy): without that call nothing would erase them; remove it once the compliance service
+erases the listed accounts. `export_user_data(p_user_id INT) RETURNS JSONB`
 (`core_api`) returns the users row without password and, per foreign key to `users` plus the audit
 and moderation logs, the rows of the user without credentials; where the user only authored the
 action (`users_audit_log.action_by`, `messaging_moderation_log.performed_by`) the snapshots /
 content, which describe someone else, are left out. `tests/41_gdpr_erasure_test.sql`:
 no value of an anonymized marker left in any text / JSON / bytea column, export covering every
-identifier column of the inventory, only a back-dated archive listed for the compliance service.
+identifier column of the inventory, retention run anonymizing a back-dated archive only.
 
 **Redis keys (MAIR-499).** The inventory's `redis` section lists every Redis key the APIs and BFFs
 write (`<role>:<key>` with `{...}` for the variable part, and the shared `revoked:{session_id}`),
