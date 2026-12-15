@@ -1,7 +1,7 @@
 BEGIN;
 SELECT plan(33);
 
--- MAIR-1415: password history (releases/v4.1.0/03, repeatable/users/trigger_password_history.sql).
+-- MAIR-1415: password history (releases/v4.2.0/02, repeatable/users/trigger_password_history.sql).
 -- Every change of users.password keeps the argon2id hash it replaces, whichever API role writes
 -- it; only the five most recent are kept per account; only auth_api reads them; the erasure
 -- deletes them and the export leaves the hashes out.

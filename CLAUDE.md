@@ -566,7 +566,7 @@ What each former schema version did, in order:
    admin of instances created before MAIR-169 is left to `seed_admin_account()`, which recognises it by that password. No
    rollback (the plaintext values are gone). `migrate_legacy_password()` stays for older APIs but has nothing left to
    migrate. Tests `tests/69_mair_1291_plaintext_passwords_test.sql` and the upgrade test (account 105).
-47. **`mair-1415-01`** (`releases/v4.2.0/NN`) — password history (MAIR-1415, epic MAIR-1414): `password_history`
+47. **`mair-1415-01`** (`releases/v4.2.0/02`) — password history (MAIR-1415, epic MAIR-1414): `password_history`
    (`id` BIGINT identity, `user_id` → `users` `ON DELETE CASCADE`, `password` argon2id hash only,
    `chk_password_history_password_hashed`, same pattern as `chk_users_password_hashed`, `created_at`), index
    `(user_id, created_at DESC, id DESC)`. Filled by the repeatable trigger `tr_users_password_history`

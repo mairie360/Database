@@ -1,4 +1,4 @@
--- Password history (MAIR-1415, releases/v4.1.0): every change of users.password keeps the hash it
+-- Password history (MAIR-1415, releases/v4.2.0): every change of users.password keeps the hash it
 -- replaces in password_history, then only the five most recent rows of the account are kept. The
 -- authentication API reads them to refuse a password used recently.
 --
