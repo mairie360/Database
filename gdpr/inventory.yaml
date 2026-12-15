@@ -472,20 +472,20 @@ tables:
     audited: true
     personal:
       id: {category: identifier, erasure: keep, visibility: directory, note: "the row stays so that the references of the shared objects keep working; anonymized one year (configurable) after its archiving (MAIR-289)"}
-      first_name: {category: identity, erasure: anonymize, visibility: directory}
-      last_name: {category: identity, erasure: anonymize, visibility: directory}
-      email: {category: contact, erasure: anonymize, visibility: directory}
+      first_name: {category: identity, erasure: anonymize, visibility: directory, audit_log: false}
+      last_name: {category: identity, erasure: anonymize, visibility: directory, audit_log: false}
+      email: {category: contact, erasure: anonymize, visibility: directory, audit_log: false}
       password: {category: credentials, erasure: anonymize, visibility: internal, audit_log: false}
-      phone_number: {category: contact, erasure: anonymize, visibility: directory, note: "GET /user/{id} returns it to every agent: to decide with the mairie (MAIR-288, MAIR-292)"}
-      phone_country: {category: contact, erasure: anonymize, visibility: directory}
+      phone_number: {category: contact, erasure: anonymize, visibility: directory, audit_log: false, note: "GET /user/{id} returns it to every agent: to decide with the mairie (MAIR-288, MAIR-292)"}
+      phone_country: {category: contact, erasure: anonymize, visibility: directory, audit_log: false}
       photo: {category: identity, erasure: anonymize, visibility: internal, audit_log: false}
       status: {category: account, erasure: keep, visibility: directory}
       is_archived: {category: account, erasure: keep, visibility: directory}
       created_at: {category: account, erasure: keep, visibility: admin}
       updated_at: {category: account, erasure: keep, visibility: admin}
       first_connect: {category: account, erasure: keep, visibility: internal}
-      biography: {category: content, erasure: anonymize, visibility: internal}
-      job_title: {category: identity, erasure: anonymize, visibility: internal, note: "function of the agent shown on its Settings profile, cleared at erasure"}
+      biography: {category: content, erasure: anonymize, visibility: internal, audit_log: false}
+      job_title: {category: identity, erasure: anonymize, visibility: internal, audit_log: false, note: "function of the agent shown on its Settings profile, cleared at erasure"}
       service_id: {category: account, erasure: anonymize, visibility: admin, note: "service of the agent in the mairie (MAIR-923), cleared at erasure"}
 
   users_audit_log:
@@ -494,8 +494,8 @@ tables:
       action_type: {category: activity, erasure: keep, visibility: internal}
       action_date: {category: activity, erasure: keep, visibility: internal}
       action_by: {category: identifier, erasure: keep, visibility: internal}
-      previous_data: {category: identity, erasure: anonymize, visibility: internal, note: "copy of the users row without password and photo (MAIR-286); its identity keys are replaced by a hash at erasure (MAIR-289)"}
-      new_data: {category: identity, erasure: anonymize, visibility: internal, note: "same as previous_data"}
+      previous_data: {category: identity, erasure: anonymize, visibility: internal, note: "copy of the users row without the columns marked audit_log: false (password and photo since MAIR-286, the identity since MAIR-1423); rows written before MAIR-1423 still hold the identity, replaced by a hash at erasure (MAIR-289)"}
+      new_data: {category: identity, erasure: anonymize, visibility: internal, note: "same as previous_data; an UPDATE adds redacted_changes, the names of the excluded columns that changed, never their values (MAIR-1423)"}
       reason: {category: content, erasure: keep, visibility: internal}
     not_personal: [audit_id]
 

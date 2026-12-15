@@ -504,7 +504,9 @@ What each former schema version did, in order:
    (epic MAIR-827), expand only, rollback per changeset. `courses.source` (`internal` by default or `platform`,
    `chk_courses_source`): a course of the mairie or one provided with Mairie360. `user_courses.last_activity_at`
    (`TIMESTAMP`, backfilled with the latest start / completion date, index `(user_id, last_activity_at DESC)`), set by
-   `fn_update_user_course_progress` at every module write. `elearning_settings`, a single row (`id = 1`) holding
+   `fn_update_user_course_progress` at every module write; a module set back to not completed (the learner
+   un-ticks it) sends a completed enrolment back to `in_progress` and clears its `completed_at`
+   (`tests/69_mair_1323_module_uncompletion_test.sql`). `elearning_settings`, a single row (`id = 1`) holding
    `annual_goal_minutes` (600 by default), the yearly training goal shown to the agents. `course_reminders` (`course_id`,
    `user_id` `ON DELETE CASCADE`, `sent_by` `ON DELETE SET NULL`, `sent_at`): an administrator reminds the agents late
    on a mandatory course; `anonymize_user()` deletes the reminders of the erased agent. `elearning_api` writes
