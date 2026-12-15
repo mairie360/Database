@@ -566,7 +566,7 @@ What each former schema version did, in order:
    admin of instances created before MAIR-169 is left to `seed_admin_account()`, which recognises it by that password. No
    rollback (the plaintext values are gone). `migrate_legacy_password()` stays for older APIs but has nothing left to
    migrate. Tests `tests/69_mair_1291_plaintext_passwords_test.sql` and the upgrade test (account 105).
-47. **`mair-1314-01`** (`releases/v4.2.0/NN`) — terminal `refused` state of `erasure_steps.status`: the
+47. **`mair-1314-01`** (`releases/v4.2.0/02`) — terminal `refused` state of `erasure_steps.status`: the
    compliance service records an erasure `anonymize_user()` would refuse instead of retrying it forever, and runs no
    step outside the database for it. Expand only (the CHECK accepts one more value); the rollback turns `refused`
    rows back into `failed`. Test `tests/70_mair_1314_erasure_through_compliance_test.sql`.
