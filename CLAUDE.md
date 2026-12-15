@@ -88,7 +88,10 @@ changes, update its script. Each script is checked against
   index and will not hold as the data grows;
 - **ms**: average latency at scale 1, a loose safety net (CPU-bound or lock-bound
   regressions) since it depends on the machine.
-A script without a threshold fails. Results go to `bench/results/` (gitignored,
+pgbench runs with a fixed `--random-seed` (`bench/run.sh --seed`, 42 by default) and the seed
+data with `setseed()`, so two runs of the same code draw the same parameters: without it
+`calendar_range` measured 55 000 to 108 000 blocks per transaction on the same code and its
+growth went from 2.8 to 6.1. A script without a threshold fails. Results go to `bench/results/` (gitignored,
 `summary.txt` holds the table). The whole run takes about 9 minutes;
 `bench/run.sh --quick` runs scale 1 only (no growth check) to iterate locally.
 CICD runs `./performance_test.sh` in `database_cicd.yml` (job `performance_tests`,

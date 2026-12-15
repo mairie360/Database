@@ -16,12 +16,16 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-SCALES="1 2" DURATION=10 CLIENTS=8
+# Fixed pgbench seed: every run, and both scales, draw the same parameters (user,
+# day, page...), so the blocks per transaction no longer depend on the draws of
+# the run. The seed data is already fixed by setseed() in seed.sql.
+SCALES="1 2" DURATION=10 CLIENTS=8 SEED=42
 while [ $# -gt 0 ]; do
     case "$1" in
         --quick) SCALES="1" ;;
         --duration) DURATION="$2"; shift ;;
         --clients) CLIENTS="$2"; shift ;;
+        --seed) SEED="$2"; shift ;;
         *) echo "unknown option $1" >&2; exit 2 ;;
     esac
     shift
@@ -54,7 +58,7 @@ for scale in $SCALES; do
         name=$(basename "$s" .sql)
         $PSQL -qAtc 'SELECT pg_stat_statements_reset();' >/dev/null
         out=$($DC exec -T database pgbench -U postgres -d core -n -M prepared -D scale="$scale" \
-              -c "$CLIENTS" -j 4 -T "$DURATION" -f "/bench-scripts/$name.sql" 2>&1) || true
+              -c "$CLIENTS" -j 4 -T "$DURATION" --random-seed="$SEED" -f "/bench-scripts/$name.sql" 2>&1) || true
         echo "$out" > "results/pgbench-$name-$scale.log"
         txns=$(echo "$out" | sed -n 's/^number of transactions actually processed: \([0-9]*\).*/\1/p')
         blocks=""
