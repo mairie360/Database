@@ -1,2 +1,6 @@
 /coverage/
 .upgrade-baseline/
+
+# Local credentials: only the *.example files are committed.
+.env
+liquibase/liquibase.properties
