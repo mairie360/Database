@@ -54,15 +54,19 @@ RETURNS BOOLEAN AS $$
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
 
 -- Erases the user `p_user_id` (archived first if needed) and returns what was done:
--- { user_id, already_anonymized, handed_over_to, deleted_private_events, revoked_sessions[] }.
+-- { user_id, already_anonymized, handed_over_to, deleted_private_events, revoked_sessions[],
+--   deleted_attachment_keys[] }.
 -- The caller (Core_API) publishes `revoked_sessions` to the revocation list (MAIR-264). Refused for the seeded administrator (id 1) and when no other active
--- administrator can take the objects over.
+-- administrator can take the objects over. `deleted_attachment_keys` are the object storage keys of
+-- the files the user uploaded but never sent: their rows are deleted here, so the caller deletes the
+-- objects (they sit under messages/<conversation>/, outside any per-user prefix).
 CREATE OR REPLACE FUNCTION anonymize_user(p_user_id INT)
 RETURNS JSONB AS $$
 DECLARE
     v_admin INT;
     v_sessions UUID[];
     v_events INT;
+    v_attachment_keys TEXT[];
     -- Salt of the audit pseudonymization, drawn here and never stored (see fn_pseudonymize_identity).
     v_salt TEXT := gen_random_uuid()::TEXT;
 BEGIN
@@ -106,6 +110,13 @@ BEGIN
     DELETE FROM group_members WHERE user_id = p_user_id;
     DELETE FROM message_mentions WHERE user_id = p_user_id;
     DELETE FROM message_reactions WHERE user_id = p_user_id;
+    -- Files the user uploaded but never sent: nobody else ever saw them.
+    -- Their keys are returned: once the rows are gone nothing else names the objects.
+    WITH gone AS (
+        DELETE FROM message_attachments WHERE uploader_id = p_user_id AND message_id IS NULL
+        RETURNING object_key
+    )
+    SELECT coalesce(array_agg(object_key ORDER BY object_key), '{}') INTO v_attachment_keys FROM gone;
     DELETE FROM project_members WHERE user_id = p_user_id;
     DELETE FROM recurrence_members WHERE user_id = p_user_id;
     DELETE FROM sessions WHERE user_id = p_user_id;
@@ -151,7 +162,8 @@ BEGIN
         'already_anonymized', FALSE,
         'handed_over_to', v_admin,
         'deleted_private_events', v_events,
-        'revoked_sessions', to_jsonb(v_sessions)
+        'revoked_sessions', to_jsonb(v_sessions),
+        'deleted_attachment_keys', to_jsonb(v_attachment_keys)
     );
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;

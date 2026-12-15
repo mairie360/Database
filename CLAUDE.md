@@ -127,7 +127,9 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
   preferences (MAIR-823), the answer of a member to an event invitation (MAIR-1122) and the welcome
   tour state (MAIR-1176).
 - `releases/v4.1.0/` — MAIR-1228 (trigram indexes of the global search), MAIR-1231 (`users.job_title`).
-- `releases/v4.2.0/` — MAIR-1291 (legacy plaintext passwords cleared), MAIR-1337 (trigram index of the course
+- `releases/v4.2.0/` — MAIR-1291 (legacy plaintext passwords cleared), MAIR-1321 (`message_attachments`: files of
+  the messages in the object storage of the API, pending until a message of the same conversation names them; pending
+  rows of an erased user are deleted by `anonymize_user()`), MAIR-1337 (trigram index of the course
   description).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
@@ -567,7 +569,7 @@ What each former schema version did, in order:
    admin of instances created before MAIR-169 is left to `seed_admin_account()`, which recognises it by that password. No
    rollback (the plaintext values are gone). `migrate_legacy_password()` stays for older APIs but has nothing left to
    migrate. Tests `tests/69_mair_1291_plaintext_passwords_test.sql` and the upgrade test (account 105).
-47. **`mair-1337-01`** (`releases/v4.2.0/02`) — trigram GIN index `idx_courses_description_trgm` on
+47. **`mair-1337-01`** (`releases/v4.2.0/03`) — trigram GIN index `idx_courses_description_trgm` on
    `COALESCE(description, '')`, the exact expression the e-learning search of Mairie360_API matches (`title ILIKE …
    OR COALESCE(description, '') ILIKE …`): an OR plans through indexes only when both sides have one. Mairie360_API
    must keep writing that expression. Index only. Test `tests/69_courses_description_trigram_test.sql`.
