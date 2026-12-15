@@ -142,8 +142,8 @@ $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
 -- The accounts archived (last ARCHIVE of the audit log, updated_at before the audit existed) for
 -- longer than the `users` retention policy and not anonymized yet: the `archived_overdue` finding
 -- of fn_compliance_scan(), by id. The compliance service erases them one by one (Resend, then
--- anonymize_user(), then S3, Redis and the backup key); fn_apply_retention_policies() no longer
--- anonymizes them itself. Empty when the instance has no `users` policy.
+-- anonymize_user(), then S3, Redis and the backup key). Until it does, fn_apply_retention_policies()
+-- keeps anonymizing them, so they leave this list. Empty when the instance has no `users` policy.
 CREATE OR REPLACE FUNCTION fn_archived_overdue_users()
 RETURNS SETOF INT AS $$
     SELECT u.id

@@ -127,6 +127,11 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
   preferences (MAIR-823), the answer of a member to an event invitation (MAIR-1122) and the welcome
   tour state (MAIR-1176).
 - `releases/v4.1.0/` — MAIR-1228 (trigram indexes of the global search), MAIR-1231 (`users.job_title`).
+- `releases/v4.2.0/` — MAIR-1291 (legacy plaintext passwords cleared), MAIR-1321 (`message_attachments`: files of the
+  messages in the object storage of the API, pending until a message of the same conversation names them; pending rows
+  of an erased user are deleted by `anonymize_user()`), MAIR-1337 (trigram index of the course description), MAIR-1314
+  (`refused` state of `erasure_steps`), MAIR-1316 (`connection_logs` deleted past its period),
+  MAIR-1317 (`users_audit_log` deleted past its period).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -504,7 +509,9 @@ What each former schema version did, in order:
    (epic MAIR-827), expand only, rollback per changeset. `courses.source` (`internal` by default or `platform`,
    `chk_courses_source`): a course of the mairie or one provided with Mairie360. `user_courses.last_activity_at`
    (`TIMESTAMP`, backfilled with the latest start / completion date, index `(user_id, last_activity_at DESC)`), set by
-   `fn_update_user_course_progress` at every module write. `elearning_settings`, a single row (`id = 1`) holding
+   `fn_update_user_course_progress` at every module write; a module set back to not completed (the learner
+   un-ticks it) sends a completed enrolment back to `in_progress` and clears its `completed_at`
+   (`tests/69_mair_1323_module_uncompletion_test.sql`). `elearning_settings`, a single row (`id = 1`) holding
    `annual_goal_minutes` (600 by default), the yearly training goal shown to the agents. `course_reminders` (`course_id`,
    `user_id` `ON DELETE CASCADE`, `sent_by` `ON DELETE SET NULL`, `sent_at`): an administrator reminds the agents late
    on a mandatory course; `anonymize_user()` deletes the reminders of the erased agent. `elearning_api` writes
@@ -556,14 +563,25 @@ What each former schema version did, in order:
    API's `GET /v1/search` matches `<column> ILIKE '%term%'` on `projects.title` / `description`, `tasks.title`,
    `events.name`, `conversations.title`, `messages.content` and `courses.title`; users already have
    `idx_users_search_text_trgm`. Indexes only, no change an older API sees. Test `tests/66_global_search_trigram_test.sql`.
-46. **`mair-1314-01`** (`releases/v4.1.0/03`) — terminal `refused` state of `erasure_steps.status`: the
+46. **`mair-1291-01`** (`releases/v4.2.0/01`) — legacy plaintext passwords cleared (MAIR-1291): the authentication
+   API refuses every stored value that is not an argon2id hash, so `users.password` is set to `NULL` where it is not
+   one (the account goes through the forgotten-password link) and `chk_users_password_hashed` is validated (by
+   `create_admin.sql` once the seed has hashed or replaced it, when the changeset could not). The plaintext template
+   admin of instances created before MAIR-169 is left to `seed_admin_account()`, which recognises it by that password. No
+   rollback (the plaintext values are gone). `migrate_legacy_password()` stays for older APIs but has nothing left to
+   migrate. Tests `tests/69_mair_1291_plaintext_passwords_test.sql` and the upgrade test (account 105).
+47. **`mair-1337-01`** (`releases/v4.2.0/03`) — trigram GIN index `idx_courses_description_trgm` on
+   `COALESCE(description, '')`, the exact expression the e-learning search of Mairie360_API matches (`title ILIKE …
+   OR COALESCE(description, '') ILIKE …`): an OR plans through indexes only when both sides have one. Mairie360_API
+   must keep writing that expression. Index only. Test `tests/69_courses_description_trigram_test.sql`.
+48. **`mair-1314-01`** (`releases/v4.2.0/04`) — terminal `refused` state of `erasure_steps.status`: the
    compliance service records an erasure `anonymize_user()` would refuse instead of retrying it forever, and runs no
    step outside the database for it. Expand only (the CHECK accepts one more value); the rollback turns `refused`
    rows back into `failed`. Test `tests/70_mair_1314_erasure_through_compliance_test.sql`.
-47. **`mair-1316-01`** (`releases/v4.1.0/04`) — `connection_logs` (IP address, device) switches from `COLD_STORAGE`, never
+49. **`mair-1316-01`** (`releases/v4.2.0/05`) — `connection_logs` (IP address, device) switches from `COLD_STORAGE`, never
    applied, to `DELETE`: `fn_apply_retention_policies()` deletes its rows older than the period (1 year by default).
    The rollback puts `COLD_STORAGE` back. Test `tests/72_mair_1316_connection_logs_retention_test.sql`.
-48. **`mair-1317-01`** (`releases/v4.1.0/05`) — `users_audit_log` switches from `COLD_STORAGE`, never applied, to
+50. **`mair-1317-01`** (`releases/v4.2.0/06`) — `users_audit_log` switches from `COLD_STORAGE`, never applied, to
    `DELETE`: `fn_apply_retention_policies()` deletes its rows older than the period (10 years by default). The
    append-only guard `fn_protect_audit_log` lets a DELETE through only under the transaction-local flag
    `mairie360.audit_retention_cutoff`, for rows older than that date; the run sets it around its DELETE and clears it.
@@ -706,6 +724,13 @@ Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
   roles before it grants them again.
 - **Sessions** have server-computed expiration and archive/logout triggers
   (`repeatable/sessions/*`, `auth/fn_logout_on_archive.sql`).
+- **Maintenance roles.** `metrics_exporter` (member of `pg_monitor`, no table of the schema) and
+  `retention_job` (`SELECT (table_name, retention_period)` and `UPDATE (retention_period)` on
+  `retention_policies`, `EXECUTE` on `fn_apply_retention_policies()` only) are the login roles of
+  Deploiment's Postgres exporter and retention CronJob, so neither runs as the superuser.
+  `repeatable/security/maintenance_roles.sql` (`runAlways`, after `api_grants.sql`) creates them from
+  `-Dmetrics_exporter_password` / `-Dretention_job_password` like the API roles, and revokes then
+  grants again on every run. `tests/69_mair_1301_maintenance_roles_test.sql`.
 - **Per-API Postgres roles (MAIR-114).** `core_api`, `project_api`,
   `calendar_api`, `message_api`, `elearning_api` and `compliance_api`
   (MAIR-556, shared grants only: JWT middleware + `check_access`) are created by
@@ -764,9 +789,10 @@ anonymized account (`is_user_anonymized()`). The erasure goes through the compli
 the business API first asks `fn_erasure_refusal(user_id)` (`unknown_user`, `seeded_admin`, `no_admin` or NULL,
 read-only) and the compliance service runs the Resend step, then `anonymize_user()`, then S3, Redis and the
 backup key. The accounts archived (last `ARCHIVE` of the audit log) for longer than the `users` policy are
-listed by `fn_archived_overdue_users()` and erased the same way by the compliance service;
-`fn_apply_retention_policies()` only logs a NOTICE for the `ANONYMIZE` policy, and
-`fn_anonymize_archived_users(interval)` is no longer called (kept for the release in prod). What the scan reports as
+listed by `fn_archived_overdue_users()`, for the compliance service to erase them the same way. Until it
+does, `fn_apply_retention_policies()` keeps anonymizing them (`fn_anonymize_archived_users(interval)`, the
+`ANONYMIZE` policy): without that call nothing would erase them; remove it once the compliance service
+erases the listed accounts. What the scan reports as
 `erased_user_data` is removed by `fn_purge_erased_user_data()` (`compliance_api`): rows left in the tables
 `fn_erased_user_tables()` lists (shared with the scan) and identity columns left on an anonymized account,
 cleared like `anonymize_user()` does with its audit rows pseudonymized again; `compliance_api` also runs
@@ -776,7 +802,7 @@ and moderation logs, the rows of the user without credentials; where the user on
 action (`users_audit_log.action_by`, `messaging_moderation_log.performed_by`) the snapshots /
 content, which describe someone else, are left out. `tests/41_gdpr_erasure_test.sql`:
 no value of an anonymized marker left in any text / JSON / bytea column, export covering every
-identifier column of the inventory, only a back-dated archive listed for the compliance service.
+identifier column of the inventory, retention run anonymizing a back-dated archive only.
 
 **Redis keys (MAIR-499).** The inventory's `redis` section lists every Redis key the APIs and BFFs
 write (`<role>:<key>` with `{...}` for the variable part, and the shared `revoked:{session_id}`),
@@ -814,9 +840,10 @@ the purge of `mair-286-01`.
   `tests/test.Dockerfile` (pg 16 + Liquibase 4.25.1), `liquibase/Dockerfile`
   (Liquibase 5.0.4 pinned by digest, JDBC driver checked by sha256, no test
   tooling).
-- `liquibase/liquibase.properties` and `.env` are stale (old db name
-  `mairie_360_database`, host `postgres`); the compose files inject
-  `LIQUIBASE_COMMAND_*` env vars and use db `core` instead.
+- No credential file is tracked: `.env` and `liquibase/liquibase.properties` are gitignored and only
+  their `.example` copies (no value) are committed; the compose files do not read them, they inject
+  `LIQUIBASE_COMMAND_*` env vars and use db `core`. `./no_default_credentials_test.sh` (run by
+  `./test.sh`) keeps it that way.
 - `DATABASE.md` is an early design sketch and does **not** match the shipped
   schema (e.g. it shows a `modules` table and a bcrypt `CHAR(60)` password;
   `01__init_tables.sql` is authoritative). Treat the `releases/` SQL as the source
