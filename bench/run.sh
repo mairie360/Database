@@ -11,19 +11,22 @@
 #   - ms: average latency at scale 1, a loose safety net (CPU, lock waits)
 #     since it depends on the machine.
 # Exits non-zero on any breach.
-#   bench/run.sh [--quick] [--duration 10] [--clients 8]
+#   bench/run.sh [--quick] [--transactions 25] [--clients 8] [--seed 42]
 # --quick runs scale 1 only (no growth check), to iterate locally.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# Fixed pgbench seed: every run, and both scales, draw the same parameters (user,
-# day, page...), so the blocks per transaction no longer depend on the draws of
-# the run. The seed data is already fixed by setseed() in seed.sql.
-SCALES="1 2" DURATION=10 CLIENTS=8 SEED=42
+# Every run replays the same transactions: a fixed pgbench seed draws the same
+# parameters (user, day, page...) at both scales, and a fixed number of
+# transactions per client (not a duration) keeps the sample the same on a slower
+# machine and leaves no transaction cut at the end, whose statements
+# pg_stat_statements would count without pgbench counting the transaction. The
+# seed data is already fixed by setseed() in seed.sql.
+SCALES="1 2" TRANSACTIONS=25 CLIENTS=8 SEED=42
 while [ $# -gt 0 ]; do
     case "$1" in
         --quick) SCALES="1" ;;
-        --duration) DURATION="$2"; shift ;;
+        --transactions) TRANSACTIONS="$2"; shift ;;
         --clients) CLIENTS="$2"; shift ;;
         --seed) SEED="$2"; shift ;;
         *) echo "unknown option $1" >&2; exit 2 ;;
@@ -53,12 +56,12 @@ for scale in $SCALES; do
         grep -cvE '^ *(rule|-|\()' results/lint.txt | xargs echo "findings:"
     fi
 
-    echo "=== scale $scale: pgbench, ${CLIENTS} clients, ${DURATION}s per script ==="
+    echo "=== scale $scale: pgbench, ${CLIENTS} clients, ${TRANSACTIONS} transactions each per script ==="
     for s in scripts/*.sql; do
         name=$(basename "$s" .sql)
         $PSQL -qAtc 'SELECT pg_stat_statements_reset();' >/dev/null
         out=$($DC exec -T database pgbench -U postgres -d core -n -M prepared -D scale="$scale" \
-              -c "$CLIENTS" -j 4 -T "$DURATION" --random-seed="$SEED" -f "/bench-scripts/$name.sql" 2>&1) || true
+              -c "$CLIENTS" -j 4 -t "$TRANSACTIONS" --random-seed="$SEED" -f "/bench-scripts/$name.sql" 2>&1) || true
         echo "$out" > "results/pgbench-$name-$scale.log"
         txns=$(echo "$out" | sed -n 's/^number of transactions actually processed: \([0-9]*\).*/\1/p')
         blocks=""
