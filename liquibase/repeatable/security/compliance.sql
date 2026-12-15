@@ -14,6 +14,18 @@ CREATE TRIGGER tr_immutable_compliance_journal
     BEFORE UPDATE OR DELETE ON compliance_journal
     FOR EACH ROW EXECUTE FUNCTION fn_protect_compliance_journal();
 
+-- Tables anonymize_user() empties for the erased account (MAIR-289): read by the scan
+-- (erased_user_data) and by fn_purge_erased_user_data(), so both check and purge the same tables.
+CREATE OR REPLACE FUNCTION fn_erased_user_tables()
+RETURNS TEXT[] AS $$
+    SELECT ARRAY['access_control', 'conversation_members', 'conversation_read_cursors',
+        'course_ratings', 'course_reminders', 'event_members', 'group_members', 'message_mentions', 'message_reactions',
+        'project_members',
+        'recurrence_members', 'session_security_alerts', 'sessions', 'task_assignees', 'unread_counters', 'user_calendar_params',
+        'user_content_progress', 'user_modules', 'user_notification_settings',
+        'user_backup_codes', 'user_passkeys', 'user_preferences', 'user_roles', 'user_totp'];
+$$ LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp;
+
 -- The deterministic scan of the database, guided by the retention policies and the erasure of
 -- MAIR-289. One row per finding: kind, location (table or table.column), rows, detail (a period or
 -- a rule, never a value). The free text of the messages is out of scope by decision.
@@ -59,13 +71,7 @@ BEGIN
         END IF;
     END LOOP;
 
-    -- Tables anonymize_user() empties for the erased account (MAIR-289).
-    FOREACH v_table IN ARRAY ARRAY['access_control', 'conversation_members', 'conversation_read_cursors',
-        'course_ratings', 'course_reminders', 'event_members', 'group_members', 'message_mentions', 'message_reactions',
-        'project_members',
-        'recurrence_members', 'session_security_alerts', 'sessions', 'task_assignees', 'unread_counters', 'user_calendar_params',
-        'user_content_progress', 'user_modules', 'user_notification_settings',
-        'user_backup_codes', 'user_passkeys', 'user_preferences', 'user_roles', 'user_totp']
+    FOREACH v_table IN ARRAY fn_erased_user_tables()
     LOOP
         EXECUTE format(
             'SELECT count(*) FROM public.%I t JOIN users u ON u.id = t.user_id
@@ -150,7 +156,72 @@ RETURNS SETOF INT AS $$
     ORDER BY u.id;
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp;
 
+-- Removes what the scan reports as erased_user_data (the compliance service calls it on that
+-- finding): the rows still attached to an anonymized account in the tables its erasure empties,
+-- and the personal columns of users left filled on an anonymized account, cleared like
+-- anonymize_user() does, their audit rows pseudonymized again with a fresh salt. anonymize_user()
+-- cannot do it: it stops at `already_anonymized`. Returns the rows removed per location, never a
+-- value; empty when nothing was left.
+CREATE OR REPLACE FUNCTION fn_purge_erased_user_data()
+RETURNS TABLE (location TEXT, rows BIGINT) AS $$
+DECLARE
+    v_table TEXT;
+    v_count BIGINT;
+    v_user RECORD;
+    -- Salt of the pseudonymization, drawn per account and never stored (see fn_pseudonymize_identity).
+    v_salt TEXT;
+BEGIN
+    FOREACH v_table IN ARRAY fn_erased_user_tables()
+    LOOP
+        EXECUTE format(
+            'DELETE FROM public.%I t USING users u
+              WHERE u.id = t.user_id AND u.email = format(''anonymized-%%s@anonymized.invalid'', u.id)', v_table);
+        GET DIAGNOSTICS v_count = ROW_COUNT;
+        IF v_count > 0 THEN
+            location := v_table || '.user_id'; rows := v_count;
+            RETURN NEXT;
+        END IF;
+    END LOOP;
+
+    v_count := 0;
+    FOR v_user IN
+        SELECT u.id FROM users u
+        WHERE u.email = format('anonymized-%s@anonymized.invalid', u.id)
+          AND (u.password IS NOT NULL OR u.phone_number IS NOT NULL OR u.photo IS NOT NULL OR u.biography IS NOT NULL
+               OR u.job_title IS NOT NULL OR u.first_name <> 'Anonymized' OR u.last_name <> 'User')
+        ORDER BY u.id
+        FOR UPDATE
+    LOOP
+        v_salt := gen_random_uuid()::TEXT;
+        UPDATE users
+        SET first_name = 'Anonymized',
+            last_name = 'User',
+            password = NULL,
+            phone_number = NULL,
+            phone_country = NULL,
+            photo = NULL,
+            biography = NULL,
+            job_title = NULL,
+            service_id = NULL
+        WHERE id = v_user.id;
+        -- The audit row the update above just wrote holds the leftover values: pseudonymize them.
+        PERFORM set_config('mairie360.audit_pseudonymize', 'on', TRUE);
+        UPDATE users_audit_log
+        SET previous_data = fn_pseudonymize_identity(previous_data, user_id, v_salt),
+            new_data = fn_pseudonymize_identity(new_data, user_id, v_salt)
+        WHERE user_id = v_user.id;
+        PERFORM set_config('mairie360.audit_pseudonymize', 'off', TRUE);
+        v_count := v_count + 1;
+    END LOOP;
+    IF v_count > 0 THEN
+        location := 'users'; rows := v_count;
+        RETURN NEXT;
+    END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
 REVOKE ALL ON FUNCTION fn_compliance_scan() FROM PUBLIC;
 REVOKE ALL ON FUNCTION fn_erasure_targets(INT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION fn_erasure_refusal(INT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION fn_archived_overdue_users() FROM PUBLIC;
+REVOKE ALL ON FUNCTION fn_purge_erased_user_data() FROM PUBLIC;

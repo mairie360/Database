@@ -213,6 +213,9 @@ GRANT EXECUTE ON FUNCTION fn_erasure_targets(INT) TO compliance_api;
 GRANT EXECUTE ON FUNCTION anonymize_user(INT) TO compliance_api;
 GRANT EXECUTE ON FUNCTION is_user_anonymized(INT) TO compliance_api;
 GRANT EXECUTE ON FUNCTION fn_erasure_refusal(INT), fn_archived_overdue_users() TO compliance_api;
+-- What it does on a finding of the scan: purge the data left on an anonymized account
+-- (erased_user_data) and apply the retention policies (retention_overdue), as the CronJob does.
+GRANT EXECUTE ON FUNCTION fn_purge_erased_user_data(), fn_apply_retention_policies() TO compliance_api;
 
 -- ---------------------------------------------------------------------------
 -- auth_api: the authentication API (sign-in, second factor, refresh, logout)
