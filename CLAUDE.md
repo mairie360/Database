@@ -130,7 +130,7 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
 - `releases/v4.2.0/` — MAIR-1291 (legacy plaintext passwords cleared), MAIR-1321 (`message_attachments`: files of the
   messages in the object storage of the API, pending until a message of the same conversation names them; pending rows
   of an erased user are deleted by `anonymize_user()`), MAIR-1337 (trigram index of the course description), MAIR-1314
-  (`refused` state of `erasure_steps`).
+  (`refused` state of `erasure_steps`), MAIR-1316 (`connection_logs` deleted past its period).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -577,6 +577,9 @@ What each former schema version did, in order:
    compliance service records an erasure `anonymize_user()` would refuse instead of retrying it forever, and runs no
    step outside the database for it. Expand only (the CHECK accepts one more value); the rollback turns `refused`
    rows back into `failed`. Test `tests/70_mair_1314_erasure_through_compliance_test.sql`.
+49. **`mair-1316-01`** (`releases/v4.2.0/05`) — `connection_logs` (IP address, device) switches from `COLD_STORAGE`, never
+   applied, to `DELETE`: `fn_apply_retention_policies()` deletes its rows older than the period (1 year by default).
+   The rollback puts `COLD_STORAGE` back. Test `tests/72_mair_1316_connection_logs_retention_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
