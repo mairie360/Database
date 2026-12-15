@@ -205,5 +205,13 @@ SELECT 2 + g % (:n_users - 1), 'events', 1 + g % :n_events, 'read',
        'GROUP_ACL', now() - random() * interval '90 days'
 FROM generate_series(1, :n_access_logs) g;
 
+-- ANALYZE samples 300 rows per unit of statistics target, drawn at random (setseed() does
+-- not reach it): the statistics, hence the plans, changed from one run to the next. The
+-- tables calendar_range reads get a target whose sample holds every row at scale 2 (events
+-- 400 000 rows, event_members 1 200 000), so their statistics are the same on every run:
+-- at scale 2 the same transactions read 84 800 or 402 000 blocks depending on the run.
+ALTER TABLE events ALTER COLUMN start_date SET STATISTICS 2000;
+ALTER TABLE event_members ALTER COLUMN event_id SET STATISTICS 5000;
+
 VACUUM ANALYZE;
 SELECT relname, n_live_tup FROM pg_stat_user_tables WHERE n_live_tup > 1000 ORDER BY 2 DESC;
