@@ -567,7 +567,7 @@ What each former schema version did, in order:
    admin of instances created before MAIR-169 is left to `seed_admin_account()`, which recognises it by that password. No
    rollback (the plaintext values are gone). `migrate_legacy_password()` stays for older APIs but has nothing left to
    migrate. Tests `tests/69_mair_1291_plaintext_passwords_test.sql` and the upgrade test (account 105).
-47. **`mair-1337-01`** (`releases/v4.2.0/NN`) — trigram GIN index `idx_courses_description_trgm` on
+47. **`mair-1337-01`** (`releases/v4.2.0/02`) — trigram GIN index `idx_courses_description_trgm` on
    `COALESCE(description, '')`, the exact expression the e-learning search of Mairie360_API matches (`title ILIKE …
    OR COALESCE(description, '') ILIKE …`): an OR plans through indexes only when both sides have one. Mairie360_API
    must keep writing that expression. Index only. Test `tests/69_courses_description_trigram_test.sql`.
