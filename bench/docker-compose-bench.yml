@@ -49,4 +49,6 @@ services:
       -Dcompliance_api_password=password
       -Dmairie360_api_password=password
       -Dauth_api_password=password
+      -Dmetrics_exporter_password=password
+      -Dretention_job_password=password
       -Dallow_template_admin=true

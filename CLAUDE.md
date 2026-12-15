@@ -693,6 +693,13 @@ Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
   roles before it grants them again.
 - **Sessions** have server-computed expiration and archive/logout triggers
   (`repeatable/sessions/*`, `auth/fn_logout_on_archive.sql`).
+- **Maintenance roles.** `metrics_exporter` (member of `pg_monitor`, no table of the schema) and
+  `retention_job` (`SELECT (table_name, retention_period)` and `UPDATE (retention_period)` on
+  `retention_policies`, `EXECUTE` on `fn_apply_retention_policies()` only) are the login roles of
+  Deploiment's Postgres exporter and retention CronJob, so neither runs as the superuser.
+  `repeatable/security/maintenance_roles.sql` (`runAlways`, after `api_grants.sql`) creates them from
+  `-Dmetrics_exporter_password` / `-Dretention_job_password` like the API roles, and revokes then
+  grants again on every run. `tests/69_mair_1301_maintenance_roles_test.sql`.
 - **Per-API Postgres roles (MAIR-114).** `core_api`, `project_api`,
   `calendar_api`, `message_api`, `elearning_api` and `compliance_api`
   (MAIR-556, shared grants only: JWT middleware + `check_access`) are created by
