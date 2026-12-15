@@ -139,10 +139,11 @@ SELECT ok(
     'no data of another user reaches the export (moderated content, audit snapshots)'
 );
 
--- Test 9: the audit rows are kept, their identity hashed.
+-- Test 9: the audit rows are kept, without a clear identity (not copied since MAIR-1423, hashed in
+-- the rows written before).
 SELECT ok(
-    (SELECT bool_and(new_data ->> 'email' LIKE 'sha256:%') AND count(*) >= 3 FROM users_audit_log WHERE user_id = 9800),
-    'the audit rows stay, with the identity replaced by a hash'
+    (SELECT bool_and(coalesce(new_data ->> 'email', 'sha256:') LIKE 'sha256:%') AND count(*) >= 3 FROM users_audit_log WHERE user_id = 9800),
+    'the audit rows stay, without the identity in clear'
 );
 -- Test 10 (review of #166, CWE-759): the hash is salted, so the identity cannot be found back by
 -- hashing a guess with the public inputs (user id, key).
