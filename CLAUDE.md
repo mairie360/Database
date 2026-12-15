@@ -95,7 +95,7 @@ transactions per client, the same sample on any machine (`calendar_range`, 25: w
 random draws it measured 55 000 to 108 000 blocks per transaction on the same code and its growth
 went from 2.8 to 6.1). Keep the duration for fast scripts: a few hundred transactions would
 weigh the cold start of each connection (`calendar_event_access` doubled). A script without a threshold fails. Results go to `bench/results/` (gitignored,
-`summary.txt` holds the table). The whole run takes about 9 minutes;
+`summary.txt` holds the table). The whole run takes about 11 minutes;
 `bench/run.sh --quick` runs scale 1 only (no growth check) to iterate locally.
 CICD runs `./performance_test.sh` in `database_cicd.yml` (job `performance_tests`,
 on PRs too); `promote-staging.yml` refuses a commit whose main run has a failed
