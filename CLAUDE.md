@@ -94,7 +94,11 @@ The seed data is drawn with `setseed()` and pgbench runs with a fixed `--random-
 transactions per client, the same sample on any machine (`calendar_range`, 25: with 10 s and
 random draws it measured 55 000 to 108 000 blocks per transaction on the same code and its growth
 went from 2.8 to 6.1). Keep the duration for fast scripts: a few hundred transactions would
-weigh the cold start of each connection (`calendar_event_access` doubled). A script without a threshold fails. Results go to `bench/results/` (gitignored,
+weigh the cold start of each connection (`calendar_event_access` doubled).
+`ANALYZE` draws its sample at random, which no seed reaches: the tables a slow script reads get
+a statistics target whose sample holds every row at scale 2 (`events`, `event_members`, end of
+`bench/seed.sql`), else their plans change from one run to the next (`calendar_range` read 84 800
+or 402 000 blocks per transaction at scale 2 on the same draws). A script without a threshold fails. Results go to `bench/results/` (gitignored,
 `summary.txt` holds the table). The whole run takes about 11 minutes;
 `bench/run.sh --quick` runs scale 1 only (no growth check) to iterate locally.
 CICD runs `./performance_test.sh` in `database_cicd.yml` (job `performance_tests`,
