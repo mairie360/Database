@@ -110,7 +110,11 @@ SELECT is(
 -- Erasure: the pending upload goes, the sent file stays for the other member.
 INSERT INTO message_attachments (id, conversation_id, uploader_id, object_key, file_name, content_type, size_bytes)
 VALUES (5303, 5300, 5300, 'messages/5300/never-sent', 'f.pdf', 'application/pdf', 5);
-SELECT lives_ok($$SELECT anonymize_user(5300)$$, 'MAIR-1321 the uploader is erased');
+SELECT is(
+    anonymize_user(5300) -> 'deleted_attachment_keys',
+    '["messages/5300/never-sent"]'::JSONB,
+    'MAIR-1321 the erasure returns the keys of the files it removed, not of the sent ones'
+);
 SELECT is(
     (SELECT count(*)::INT FROM message_attachments WHERE id = 5303),
     0,
