@@ -331,6 +331,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON conversations, conversation_members, mes
     TO mairie360_api;
 GRANT SELECT, INSERT, DELETE ON message_reactions, message_group_mentions TO mairie360_api;
 GRANT INSERT ON messaging_moderation_log TO mairie360_api;
+-- Attachments: signed (INSERT), named by a message (UPDATE of message_id), pending ones removed.
+GRANT SELECT, INSERT, UPDATE, DELETE ON message_attachments TO mairie360_api;
 
 -- E-learning. Reminders are never changed nor deleted; the yearly goal is a single row.
 GRANT SELECT, INSERT, UPDATE, DELETE ON courses, course_modules, course_attachments,
