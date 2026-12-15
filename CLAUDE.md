@@ -130,7 +130,7 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
 - `releases/v4.2.0/` — MAIR-1291 (legacy plaintext passwords cleared), MAIR-1321 (`message_attachments`: files of the
   messages in the object storage of the API, pending until a message of the same conversation names them; pending rows
   of an erased user are deleted by `anonymize_user()`), MAIR-1337 (trigram index of the course description), MAIR-1314
-  (`refused` state of `erasure_steps`), MAIR-1316 (`connection_logs` deleted past its period).
+  (`refused` state of `erasure_steps`).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -577,9 +577,6 @@ What each former schema version did, in order:
    compliance service records an erasure `anonymize_user()` would refuse instead of retrying it forever, and runs no
    step outside the database for it. Expand only (the CHECK accepts one more value); the rollback turns `refused`
    rows back into `failed`. Test `tests/70_mair_1314_erasure_through_compliance_test.sql`.
-49. **`mair-1316-01`** (`releases/v4.2.0/05`) — `connection_logs` (IP address, device) switches from `COLD_STORAGE`, never
-   applied, to `DELETE`: `fn_apply_retention_policies()` deletes its rows older than the period (1 year by default).
-   The rollback puts `COLD_STORAGE` back. Test `tests/72_mair_1316_connection_logs_retention_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
@@ -785,11 +782,7 @@ backup key. The accounts archived (last `ARCHIVE` of the audit log) for longer t
 listed by `fn_archived_overdue_users()`, for the compliance service to erase them the same way. Until it
 does, `fn_apply_retention_policies()` keeps anonymizing them (`fn_anonymize_archived_users(interval)`, the
 `ANONYMIZE` policy): without that call nothing would erase them; remove it once the compliance service
-erases the listed accounts. What the scan reports as
-`erased_user_data` is removed by `fn_purge_erased_user_data()` (`compliance_api`): rows left in the tables
-`fn_erased_user_tables()` lists (shared with the scan) and identity columns left on an anonymized account,
-cleared like `anonymize_user()` does with its audit rows pseudonymized again; `compliance_api` also runs
-`fn_apply_retention_policies()` on a `retention_overdue` finding. Test `tests/71_mair_1315_purge_erased_user_data_test.sql`. `export_user_data(p_user_id INT) RETURNS JSONB`
+erases the listed accounts. `export_user_data(p_user_id INT) RETURNS JSONB`
 (`core_api`) returns the users row without password and, per foreign key to `users` plus the audit
 and moderation logs, the rows of the user without credentials; where the user only authored the
 action (`users_audit_log.action_by`, `messaging_moderation_log.performed_by`) the snapshots /
