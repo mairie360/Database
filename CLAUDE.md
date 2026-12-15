@@ -88,11 +88,13 @@ changes, update its script. Each script is checked against
   index and will not hold as the data grows;
 - **ms**: average latency at scale 1, a loose safety net (CPU-bound or lock-bound
   regressions) since it depends on the machine.
-Every run replays the same transactions: the seed data is drawn with `setseed()`, and pgbench
-runs a fixed number of transactions per client (`bench/run.sh --transactions`, 25 by default,
-8 clients) with a fixed `--random-seed` (`--seed`, 42 by default), so a slower machine measures the
-same sample. With 10 s runs and random draws, `calendar_range` measured 55 000 to 108 000 blocks
-per transaction on the same code and its growth went from 2.8 to 6.1. A script without a threshold fails. Results go to `bench/results/` (gitignored,
+The seed data is drawn with `setseed()` and pgbench runs with a fixed `--random-seed`
+(`bench/run.sh --seed`, 42 by default), so every run draws the same parameters. Each script runs
+10 s, unless its first line is `-- bench: transactions=<n>`: a slow script then runs `<n>`
+transactions per client, the same sample on any machine (`calendar_range`, 25: with 10 s and
+random draws it measured 55 000 to 108 000 blocks per transaction on the same code and its growth
+went from 2.8 to 6.1). Keep the duration for fast scripts: a few hundred transactions would
+weigh the cold start of each connection (`calendar_event_access` doubled). A script without a threshold fails. Results go to `bench/results/` (gitignored,
 `summary.txt` holds the table). The whole run takes about 9 minutes;
 `bench/run.sh --quick` runs scale 1 only (no growth check) to iterate locally.
 CICD runs `./performance_test.sh` in `database_cicd.yml` (job `performance_tests`,
