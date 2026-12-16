@@ -13,7 +13,7 @@ RUN set -eux; \
 
 FROM postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
 # Debian fixed these packages (linux-pam, zstd, zlib, util-linux CVE-2026-53613, glibc
-# CVE-2026-136270: HIGH) after this postgres image was built,
+# CVE-2026-136270, shadow-utils CVE-2026-150246: HIGH) after this postgres image was built,
 # and no rebuilt postgres image ships the fixes yet, so Trivy blocks the release. Upgrade only
 # them: a plain `apt-get upgrade` would also move the PostgreSQL packages off the pinned image.
 # Drop this step once the pinned digest carries them (the build then upgrades nothing).
@@ -22,7 +22,8 @@ RUN set -eux; \
 	apt-get install -y --no-install-recommends --only-upgrade \
 		libpam-modules libpam-modules-bin libpam-runtime libpam0g libzstd1 zlib1g zstd \
 		bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra \
-		libc-bin libc-l10n libc6 locales; \
+		libc-bin libc-l10n libc6 locales \
+		login passwd; \
 	rm -rf /var/lib/apt/lists/*
 COPY --from=gosu /gosu /usr/local/bin/gosu
 RUN gosu nobody true
