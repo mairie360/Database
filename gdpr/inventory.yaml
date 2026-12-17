@@ -130,6 +130,7 @@ tables:
       user_id: {category: identifier, erasure: delete, visibility: self}
       course_id: {category: activity, erasure: delete, visibility: self}
       rating: {category: activity, erasure: delete, visibility: self, note: "only the average is shown to other agents"}
+      comment: {category: content, erasure: delete, visibility: directory, note: "written review (MAIR-1433), free text that may name people; shown to the participants of the formation with the first and last name of its author"}
       created_at: {category: activity, erasure: delete, visibility: self}
       updated_at: {category: activity, erasure: delete, visibility: self}
 

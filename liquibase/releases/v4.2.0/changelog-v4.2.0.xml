@@ -120,6 +120,17 @@
             relativeToChangelogFile="true"
         /></rollback></changeSet>
 
+    <!-- Written review of a formation: optional comment next to the rating of course_ratings. -->
+    <changeSet id="mair-1433-01" author="dev"><sqlFile
+            path="11__course_review_comment.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="11__course_review_comment.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
     <changeSet id="tag-v4.2.0" author="dev"><tagDatabase tag="v4.2.0"/></changeSet>
 
 </databaseChangeLog>
