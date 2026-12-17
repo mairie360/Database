@@ -109,13 +109,24 @@
             relativeToChangelogFile="true"
         /></rollback></changeSet>
 
-    <!-- Written review of a formation: optional comment next to the rating of course_ratings. -->
-    <changeSet id="mair-1433-01" author="dev"><sqlFile
-            path="10__course_review_comment.sql"
+    <!-- Retention periods of session_security_alerts and messaging_moderation_log (audit 11/12, METIER-009). -->
+    <changeSet id="mair-1427-01" author="dev"><sqlFile
+            path="10__session_security_alerts_moderation_log_retention.sql"
             splitStatements="false"
             relativeToChangelogFile="true"
         /><rollback><sqlFile
-            path="10__course_review_comment.rollback.sql"
+            path="10__session_security_alerts_moderation_log_retention.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
+    <!-- Written review of a formation: optional comment next to the rating of course_ratings. -->
+    <changeSet id="mair-1433-01" author="dev"><sqlFile
+            path="11__course_review_comment.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="11__course_review_comment.rollback.sql"
             splitStatements="false"
             relativeToChangelogFile="true"
         /></rollback></changeSet>
