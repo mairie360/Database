@@ -141,7 +141,7 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
   messages in the object storage of the API, pending until a message of the same conversation names them; pending rows
   of an erased user are deleted by `anonymize_user()`), MAIR-1337 (trigram index of the course description), MAIR-1314
   (`refused` state of `erasure_steps`), MAIR-1316 (`connection_logs` deleted past its period), MAIR-1317
-  (`users_audit_log` deleted past its period), MAIR-1415 (`password_history`).
+  (`users_audit_log` deleted past its period), MAIR-1415 (`password_history`), MAIR-1477 (backup code index, JIT off), MAIR-1427 (retention of the alerts and the moderation log), MAIR-1393 (`notifications`).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -607,8 +607,18 @@ What each former schema version did, in order:
    refuses a password used recently (MAIR-1416). `anonymize_user()` deletes it after clearing the password (that
    clearing itself keeps a row), `export_user_data()` lists the rows without the hash, `fn_compliance_scan()` checks
    it. No backfill. Test `tests/69_password_history_test.sql`.
+52. **`mair-1477-01`–`02`** (`releases/v4.2.0/08`–`09`) — `01` replaces the partial `idx_user_backup_codes_user_id`
+   (unused codes only) by a full index on `user_id`: the administration list reads the used codes too. `02`
+   sets `jit = off` on the database: compiling cost more than the short queries of the APIs. A dump restored without
+   its database settings loses it. Rollback per changeset. Test `tests/74_mair_1477_backup_code_index_jit_test.sql`.
 
-52. **`mair-1393-01`** (`releases/v4.2.0/08`) — centralized notifications (MAIR-1393, epic MAIR-1392): `notifications`
+53. **`mair-1427-01`** (`releases/v4.2.0/10`) — retention of `session_security_alerts` (1 year, address and device of a
+   suspicious session) and `messaging_moderation_log` (3 years, snapshot of a deleted message) (MAIR-1427, audit
+   METIER-009): two `retention_policies` rows with `DELETE`, applied by `fn_apply_retention_policies()` and read by
+   `fn_compliance_scan()` (`created_at`, `performed_at`). Data only; the periods stay the instance's (Deploiment
+   `compliance/<org>/retention.yaml` must list them). Test `tests/75_mair_1427_alerts_moderation_log_retention_test.sql`.
+
+54. **`mair-1393-01`** (`releases/v4.2.0/11`) — centralized notifications (MAIR-1393, epic MAIR-1392): `notifications`
    (`id` BIGINT identity, `recipient_id` → `users` `ON DELETE CASCADE`, `type` among `mention`, `task_assigned`,
    `event_invited`, `training_reminder`, `login_alert`, `actor_id` → `users` `ON DELETE SET NULL` (never the recipient,
    `chk_notifications_not_self`), `target` JSONB object with a string `kind` plus the ids of the object and its containers
@@ -621,7 +631,7 @@ What each former schema version did, in order:
    deletes the read rows and every row past 90 days (`mairie360_api` runs it, and `fn_apply_retention_policies()` too, as a
    `notifications` row of its result); `anonymize_user()` deletes the notifications of the erased agent and clears its
    `actor_id` elsewhere; the compliance scan and purge check both columns and the 90 days. Test
-   `tests/74_mair_1393_notifications_test.sql`.
+   `tests/76_mair_1393_notifications_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is

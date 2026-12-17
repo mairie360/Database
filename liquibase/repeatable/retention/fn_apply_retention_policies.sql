@@ -48,7 +48,7 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 -- Applies every retention policy and returns what was done per table.
---   DELETE          sessions (expired, revoked or created before the cutoff), connection_logs and
+--   DELETE          session_security_alerts and messaging_moderation_log (MAIR-1427), sessions (expired, revoked or created before the cutoff), connection_logs and
 --                   users_audit_log (rows older than the cutoff; the append-only guard of the audit
 --                   log lets only this delete through, for rows older than the cutoff)
 --   PARTITION_DROP  access_logs only: drops monthly partitions that lie entirely
@@ -79,6 +79,16 @@ BEGIN
 
         ELSIF v_policy.strategy = 'DELETE' AND v_policy.table_name = 'connection_logs' THEN
             DELETE FROM connection_logs WHERE timestamp < v_cutoff;
+            GET DIAGNOSTICS v_affected = ROW_COUNT;
+
+        ELSIF v_policy.strategy = 'DELETE' AND v_policy.table_name = 'session_security_alerts' THEN
+            -- MAIR-1427: address and device of a suspicious session.
+            DELETE FROM session_security_alerts WHERE created_at < v_cutoff;
+            GET DIAGNOSTICS v_affected = ROW_COUNT;
+
+        ELSIF v_policy.strategy = 'DELETE' AND v_policy.table_name = 'messaging_moderation_log' THEN
+            -- MAIR-1427: snapshot of a message deleted by an administrator.
+            DELETE FROM messaging_moderation_log WHERE performed_at < v_cutoff;
             GET DIAGNOSTICS v_affected = ROW_COUNT;
 
         ELSIF v_policy.strategy = 'DELETE' AND v_policy.table_name = 'users_audit_log' THEN

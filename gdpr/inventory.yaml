@@ -234,7 +234,7 @@ tables:
 
   messaging_moderation_log:
     personal:
-      action: {category: activity, erasure: keep, visibility: internal, note: "moderation evidence; no retention policy covers this table: MAIR-294"}
+      action: {category: activity, erasure: keep, visibility: internal, note: "moderation evidence, deleted past its retention period (3 years by default, MAIR-1427)"}
       target_user_id: {category: identifier, erasure: keep, visibility: internal}
       content: {category: content, erasure: keep, visibility: internal, note: "snapshot of the deleted message"}
       performed_by: {category: identifier, erasure: keep, visibility: internal}
@@ -350,7 +350,7 @@ tables:
       user_id: {category: identifier, erasure: delete, visibility: self}
       ip_address: {category: connection, erasure: delete, visibility: self, note: "address of the attempt, shown masked (first two bytes) to the agent and the administrators (MAIR-773)"}
       device_info: {category: connection, erasure: delete, visibility: self}
-      created_at: {category: connection, erasure: delete, visibility: self}
+      created_at: {category: connection, erasure: delete, visibility: self, note: "deleted past the retention period, 1 year by default (MAIR-1427)"}
       acknowledged_at: {category: activity, erasure: delete, visibility: self}
     not_personal: [id, level, sent_at, attempts, last_attempt_at, last_error]
 

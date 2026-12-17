@@ -47,6 +47,8 @@ BEGIN
             WHEN 'connection_logs' THEN 'timestamp'
             WHEN 'access_logs' THEN 'timestamp'
             WHEN 'users_audit_log' THEN 'action_date'
+            WHEN 'session_security_alerts' THEN 'created_at'
+            WHEN 'messaging_moderation_log' THEN 'performed_at'
             ELSE NULL END;
         IF v_policy.table_name = 'users' THEN
             SELECT count(*) INTO v_count
