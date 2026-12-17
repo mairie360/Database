@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(5);
+SELECT plan(4);
 
 SELECT has_index('public', 'user_backup_codes', 'idx_user_backup_codes_user_id', ARRAY['user_id'],
     'MAIR-1477: the backup codes are indexed by user');
@@ -30,16 +30,15 @@ SELECT matches(
     'MAIR-1477: reading every code of a user goes through the index'
 );
 
-SELECT is(current_setting('jit'), 'off', 'MAIR-1477: a new session of the database has JIT off');
-
 SELECT ok(
-    EXISTS (
+    NOT EXISTS (
         SELECT 1
         FROM pg_db_role_setting s
         JOIN pg_database d ON d.oid = s.setdatabase
-        WHERE d.datname = current_database() AND s.setrole = 0 AND 'jit=off' = ANY (s.setconfig)
+        CROSS JOIN unnest(s.setconfig) AS setting
+        WHERE d.datname = current_database() AND setting LIKE 'jit=%'
     ),
-    'MAIR-1477: the setting is carried by the database, not by the server configuration'
+    'MAIR-1477: the database leaves JIT to the server and to each client'
 );
 
 SELECT * FROM finish();
