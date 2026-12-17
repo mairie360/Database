@@ -607,6 +607,10 @@ What each former schema version did, in order:
    refuses a password used recently (MAIR-1416). `anonymize_user()` deletes it after clearing the password (that
    clearing itself keeps a row), `export_user_data()` lists the rows without the hash, `fn_compliance_scan()` checks
    it. No backfill. Test `tests/69_password_history_test.sql`.
+52. **`mair-1477-01`–`02`** (`releases/v4.2.0/08`–`09`) — `01` replaces the partial `idx_user_backup_codes_user_id`
+   (unused codes only) by a full index on `user_id`: the administration list reads the used codes too. `02`
+   sets `jit = off` on the database: compiling cost more than the short queries of the APIs. A dump restored without
+   its database settings loses it. Rollback per changeset. Test `tests/74_mair_1477_backup_code_index_jit_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
