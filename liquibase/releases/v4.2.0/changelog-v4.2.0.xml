@@ -87,13 +87,35 @@
             relativeToChangelogFile="true"
         /></rollback></changeSet>
 
-    <!-- Written review of a formation: optional comment next to the rating of course_ratings. -->
-    <changeSet id="mair-1433-01" author="dev"><sqlFile
-            path="08__course_review_comment.sql"
+    <!-- The index on the backup codes of a user covers the used codes too: the administration list reads them. -->
+    <changeSet id="mair-1477-01" author="dev"><sqlFile
+            path="08__backup_codes_full_index.sql"
             splitStatements="false"
             relativeToChangelogFile="true"
         /><rollback><sqlFile
-            path="08__course_review_comment.rollback.sql"
+            path="08__backup_codes_full_index.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
+    <!-- JIT off for the database: its compilation costs more than these short queries. -->
+    <changeSet id="mair-1477-02" author="dev"><sqlFile
+            path="09__disable_jit.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="09__disable_jit.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
+    <!-- Written review of a formation: optional comment next to the rating of course_ratings. -->
+    <changeSet id="mair-1433-01" author="dev"><sqlFile
+            path="10__course_review_comment.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="10__course_review_comment.rollback.sql"
             splitStatements="false"
             relativeToChangelogFile="true"
         /></rollback></changeSet>
