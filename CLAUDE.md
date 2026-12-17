@@ -607,12 +607,16 @@ What each former schema version did, in order:
    refuses a password used recently (MAIR-1416). `anonymize_user()` deletes it after clearing the password (that
    clearing itself keeps a row), `export_user_data()` lists the rows without the hash, `fn_compliance_scan()` checks
    it. No backfill. Test `tests/69_password_history_test.sql`.
+52. **`mair-1477-01`–`02`** (`releases/v4.2.0/08`–`09`) — `01` replaces the partial `idx_user_backup_codes_user_id`
+   (unused codes only) by a full index on `user_id`: the administration list reads the used codes too. `02`
+   sets `jit = off` on the database: compiling cost more than the short queries of the APIs. A dump restored without
+   its database settings loses it. Rollback per changeset. Test `tests/74_mair_1477_backup_code_index_jit_test.sql`.
 
-52. **`mair-1427-01`** (`releases/v4.2.0/08`) — retention of `session_security_alerts` (1 year, address and device of a
+53. **`mair-1427-01`** (`releases/v4.2.0/10`) — retention of `session_security_alerts` (1 year, address and device of a
    suspicious session) and `messaging_moderation_log` (3 years, snapshot of a deleted message) (MAIR-1427, audit
    METIER-009): two `retention_policies` rows with `DELETE`, applied by `fn_apply_retention_policies()` and read by
    `fn_compliance_scan()` (`created_at`, `performed_at`). Data only; the periods stay the instance's (Deploiment
-   `compliance/<org>/retention.yaml` must list them). Test `tests/74_mair_1427_alerts_moderation_log_retention_test.sql`.
+   `compliance/<org>/retention.yaml` must list them). Test `tests/75_mair_1427_alerts_moderation_log_retention_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is

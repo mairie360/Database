@@ -87,13 +87,35 @@
             relativeToChangelogFile="true"
         /></rollback></changeSet>
 
-    <!-- Retention periods of session_security_alerts and messaging_moderation_log (audit 11/12, METIER-009). -->
-    <changeSet id="mair-1427-01" author="dev"><sqlFile
-            path="08__session_security_alerts_moderation_log_retention.sql"
+    <!-- The index on the backup codes of a user covers the used codes too: the administration list reads them. -->
+    <changeSet id="mair-1477-01" author="dev"><sqlFile
+            path="08__backup_codes_full_index.sql"
             splitStatements="false"
             relativeToChangelogFile="true"
         /><rollback><sqlFile
-            path="08__session_security_alerts_moderation_log_retention.rollback.sql"
+            path="08__backup_codes_full_index.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
+    <!-- JIT off for the database: its compilation costs more than these short queries. -->
+    <changeSet id="mair-1477-02" author="dev"><sqlFile
+            path="09__disable_jit.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="09__disable_jit.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
+    <!-- Retention periods of session_security_alerts and messaging_moderation_log (audit 11/12, METIER-009). -->
+    <changeSet id="mair-1427-01" author="dev"><sqlFile
+            path="10__session_security_alerts_moderation_log_retention.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="10__session_security_alerts_moderation_log_retention.rollback.sql"
             splitStatements="false"
             relativeToChangelogFile="true"
         /></rollback></changeSet>
