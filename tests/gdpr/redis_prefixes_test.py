@@ -32,6 +32,9 @@ SAMPLES = [
     ("0a1b2c/email_change_request", 3600),
     ("42/email_change_token", 3600),
     ("0a1b2c/email_change_spent", 3600),
+    # Messaging presence (MAIR-1483): one key per agent holding a WebSocket, with and without the role prefix.
+    ("mairie360-api:presence:42", 45),
+    ("presence:42", 45),
     # mairie360_api_lib read cache: entries per caller and shared, and the namespace generation,
     # with the role prefix of each API that uses it (Redis ACL of an instance, MAIR-267) and
     # without it (test stacks, no ACL).
