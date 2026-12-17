@@ -25,10 +25,11 @@ SELECT ok(EXISTS (SELECT 1 FROM fn_compliance_scan() WHERE kind = 'retention_ove
 SELECT ok(EXISTS (SELECT 1 FROM fn_compliance_scan() WHERE kind = 'retention_overdue' AND location = 'messaging_moderation_log' AND rows >= 1),
           'mair_1427 the scan reports a moderation row past its period');
 
--- Tests 5-6: the run reports what it deleted.
-SELECT cmp_ok((SELECT affected FROM fn_apply_retention_policies() WHERE table_name = 'session_security_alerts'),
+-- Tests 5-6: one run, which reports what it deleted (a second run would find nothing left).
+CREATE TEMP TABLE mair_1427_run AS SELECT table_name, affected FROM fn_apply_retention_policies();
+SELECT cmp_ok((SELECT affected FROM mair_1427_run WHERE table_name = 'session_security_alerts'),
               '>=', 1::BIGINT, 'mair_1427 the run deletes the alerts older than the period');
-SELECT cmp_ok((SELECT affected FROM fn_apply_retention_policies() WHERE table_name = 'messaging_moderation_log'),
+SELECT cmp_ok((SELECT affected FROM mair_1427_run WHERE table_name = 'messaging_moderation_log'),
               '>=', 1::BIGINT, 'mair_1427 the run deletes the moderation rows older than the period');
 
 -- Tests 7-8: the old rows are gone, the recent ones kept.
