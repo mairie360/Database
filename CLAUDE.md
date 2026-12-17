@@ -610,7 +610,9 @@ What each former schema version did, in order:
 52. **`mair-1477-01`–`02`** (`releases/v4.2.0/08`–`09`) — `01` replaces the partial `idx_user_backup_codes_user_id`
    (unused codes only) by a full index on `user_id`: the administration list reads the used codes too. `02`
    sets `jit = off` on the database: compiling cost more than the short queries of the APIs. A dump restored without
-   its database settings loses it. Rollback per changeset. Test `tests/74_mair_1477_backup_code_index_jit_test.sql`.
+   its database settings loses it. Rollback per changeset. Test `tests/74_mair_1477_backup_code_index_jit_test.sql`. `03`
+   (`releases/v4.2.0/11`) resets that setting: the business API already turns JIT off on its sessions and tests that
+   the database does not.
 
 53. **`mair-1427-01`** (`releases/v4.2.0/10`) — retention of `session_security_alerts` (1 year, address and device of a
    suspicious session) and `messaging_moderation_log` (3 years, snapshot of a deleted message) (MAIR-1427, audit

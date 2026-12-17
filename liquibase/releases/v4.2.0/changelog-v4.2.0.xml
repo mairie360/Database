@@ -120,6 +120,17 @@
             relativeToChangelogFile="true"
         /></rollback></changeSet>
 
+    <!-- The database takes the server JIT setting back: the business API turns JIT off on its own sessions. -->
+    <changeSet id="mair-1477-03" author="dev"><sqlFile
+            path="11__restore_jit.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="11__restore_jit.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
     <changeSet id="tag-v4.2.0" author="dev"><tagDatabase tag="v4.2.0"/></changeSet>
 
 </databaseChangeLog>
