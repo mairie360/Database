@@ -608,6 +608,12 @@ What each former schema version did, in order:
    clearing itself keeps a row), `export_user_data()` lists the rows without the hash, `fn_compliance_scan()` checks
    it. No backfill. Test `tests/69_password_history_test.sql`.
 
+52. **`mair-1427-01`** (`releases/v4.2.0/08`) — retention of `session_security_alerts` (1 year, address and device of a
+   suspicious session) and `messaging_moderation_log` (3 years, snapshot of a deleted message) (MAIR-1427, audit
+   METIER-009): two `retention_policies` rows with `DELETE`, applied by `fn_apply_retention_policies()` and read by
+   `fn_compliance_scan()` (`created_at`, `performed_at`). Data only; the periods stay the instance's (Deploiment
+   `compliance/<org>/retention.yaml` must list them). Test `tests/74_mair_1427_alerts_moderation_log_retention_test.sql`.
+
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
    where all views (`v_*`), functions (`fn_*`), triggers, and the admin seed live,

@@ -87,6 +87,17 @@
             relativeToChangelogFile="true"
         /></rollback></changeSet>
 
+    <!-- Retention periods of session_security_alerts and messaging_moderation_log (audit 11/12, METIER-009). -->
+    <changeSet id="mair-1427-01" author="dev"><sqlFile
+            path="08__session_security_alerts_moderation_log_retention.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="08__session_security_alerts_moderation_log_retention.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
     <changeSet id="tag-v4.2.0" author="dev"><tagDatabase tag="v4.2.0"/></changeSet>
 
 </databaseChangeLog>
