@@ -608,6 +608,21 @@ What each former schema version did, in order:
    clearing itself keeps a row), `export_user_data()` lists the rows without the hash, `fn_compliance_scan()` checks
    it. No backfill. Test `tests/69_password_history_test.sql`.
 
+52. **`mair-1393-01`** (`releases/v4.2.0/08`) — centralized notifications (MAIR-1393, epic MAIR-1392): `notifications`
+   (`id` BIGINT identity, `recipient_id` → `users` `ON DELETE CASCADE`, `type` among `mention`, `task_assigned`,
+   `event_invited`, `training_reminder`, `login_alert`, `actor_id` → `users` `ON DELETE SET NULL` (never the recipient,
+   `chk_notifications_not_self`), `target` JSONB object with a string `kind` plus the ids of the object and its containers
+   and a title, never a body, `created_at`, `read_at`, `email_status` `none` / `pending` / `sent` / `failed` with
+   `email_attempts`, `email_last_attempt_at`, `email_sent_at`). Indexes: the list `(recipient_id, created_at DESC, id DESC)`,
+   the unread ones, the mailer's queue, and `uq_notifications_login_alert` (one notification per sign-in alert, whichever
+   API instance writes it). The business API writes the row in the transaction of the action (`notification::emit`, no
+   trigger) and consumes a notification by deleting it. `user_notification_settings` gains `email_frequency`
+   (`immediate`, `hourly`, `daily`, NULL = immediate) and `training`. `repeatable/notifications/fn_purge_notifications.sql`
+   deletes the read rows and every row past 90 days (`mairie360_api` runs it, and `fn_apply_retention_policies()` too, as a
+   `notifications` row of its result); `anonymize_user()` deletes the notifications of the erased agent and clears its
+   `actor_id` elsewhere; the compliance scan and purge check both columns and the 90 days. Test
+   `tests/74_mair_1393_notifications_test.sql`.
+
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is
    where all views (`v_*`), functions (`fn_*`), triggers, and the admin seed live,

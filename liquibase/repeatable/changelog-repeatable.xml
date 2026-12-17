@@ -517,6 +517,16 @@
         <rollback/>
     </changeSet>
 
+    <!-- Retention of the notifications (MAIR-1393), called by the retention run below. -->
+    <changeSet id="rep-notifications-purge" author="dev" runOnChange="true">
+        <sqlFile
+            path="notifications/fn_purge_notifications.sql"
+            relativeToChangelogFile="true"
+            splitStatements="false"
+        />
+        <rollback/>
+    </changeSet>
+
     <changeSet id="rep-retention-policies" author="dev" runOnChange="true">
         <sqlFile
             path="retention/fn_apply_retention_policies.sql"

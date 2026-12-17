@@ -56,6 +56,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 --   ANONYMIZE       users only: anonymize_user() on the accounts archived for longer than the
 --                   period (MAIR-289, 1 year by default, set per instance)
 --   COLD_STORAGE    skipped with a NOTICE: no cold-storage target exists yet
+-- then the notifications (fn_purge_notifications(), a platform rule rather than a policy).
 -- last_run is only updated for policies that were actually applied.
 CREATE OR REPLACE FUNCTION fn_apply_retention_policies()
 RETURNS TABLE (table_name TEXT, strategy TEXT, affected BIGINT) AS $$
@@ -118,6 +119,16 @@ BEGIN
             RETURN NEXT;
         END IF;
     END LOOP;
+
+    -- Notifications (MAIR-1393): not a policy of the mairie, a rule of the platform (read ones are
+    -- not kept, none past 90 days). The business API purges them too; the run keeps the rule when
+    -- no API instance does.
+    IF to_regprocedure('public.fn_purge_notifications()') IS NOT NULL THEN
+        table_name := 'notifications';
+        strategy := 'DELETE';
+        affected := fn_purge_notifications();
+        RETURN NEXT;
+    END IF;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 

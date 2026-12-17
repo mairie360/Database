@@ -87,6 +87,17 @@
             relativeToChangelogFile="true"
         /></rollback></changeSet>
 
+    <!-- Centralized notifications of the agents, and their e-mail frequency. -->
+    <changeSet id="mair-1393-01" author="dev"><sqlFile
+            path="08__notifications.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="08__notifications.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
     <changeSet id="tag-v4.2.0" author="dev"><tagDatabase tag="v4.2.0"/></changeSet>
 
 </databaseChangeLog>

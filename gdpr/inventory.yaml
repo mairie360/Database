@@ -241,6 +241,20 @@ tables:
       performed_at: {category: activity, erasure: keep, visibility: internal}
     not_personal: [id, conversation_id, message_id]
 
+  notifications:
+    personal:
+      recipient_id: {category: identifier, erasure: delete, visibility: self, note: "agent notified (MAIR-1393); the row goes with the account, and a consumed notification is deleted"}
+      actor_id: {category: identifier, erasure: anonymize, visibility: self, note: "agent whose action caused the notification; cleared (NULL) by anonymize_user(), ON DELETE SET NULL"}
+      type: {category: activity, erasure: delete, visibility: self}
+      target: {category: activity, erasure: delete, visibility: self, note: "ids of the object (task, message, event, course, sign-in alert) and of its containers, plus its title for the label; never a message body"}
+      created_at: {category: activity, erasure: delete, visibility: self, note: "deleted after 90 days at the latest (fn_purge_notifications)"}
+      read_at: {category: activity, erasure: delete, visibility: self}
+      email_status: {category: activity, erasure: delete, visibility: internal}
+      email_attempts: {category: activity, erasure: delete, visibility: internal}
+      email_last_attempt_at: {category: activity, erasure: delete, visibility: internal}
+      email_sent_at: {category: activity, erasure: delete, visibility: internal}
+    not_personal: [id]
+
   password_history:
     personal:
       user_id: {category: identifier, erasure: delete, visibility: internal}
@@ -446,6 +460,8 @@ tables:
       calendar: {category: preferences, erasure: delete, visibility: self}
       system_updates: {category: preferences, erasure: delete, visibility: self}
       login_alerts: {category: preferences, erasure: delete, visibility: self}
+      email_frequency: {category: preferences, erasure: delete, visibility: self, note: "e-mail of the notifications: immediate, hourly or daily digest (MAIR-1393)"}
+      training: {category: preferences, erasure: delete, visibility: self, note: "notifications of the e-learning module (MAIR-1393)"}
 
   user_preferences:
     personal:
