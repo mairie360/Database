@@ -120,13 +120,24 @@
             relativeToChangelogFile="true"
         /></rollback></changeSet>
 
-    <!-- The database takes the server JIT setting back: the business API turns JIT off on its own sessions. -->
-    <changeSet id="mair-1477-03" author="dev"><sqlFile
-            path="11__restore_jit.sql"
+    <!-- Written review of a formation: optional comment next to the rating of course_ratings. -->
+    <changeSet id="mair-1433-01" author="dev"><sqlFile
+            path="11__course_review_comment.sql"
             splitStatements="false"
             relativeToChangelogFile="true"
         /><rollback><sqlFile
-            path="11__restore_jit.rollback.sql"
+            path="11__course_review_comment.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
+    <!-- The database takes the server JIT setting back: the business API turns JIT off on its own sessions. -->
+    <changeSet id="mair-1477-03" author="dev"><sqlFile
+            path="12__restore_jit.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="12__restore_jit.rollback.sql"
             splitStatements="false"
             relativeToChangelogFile="true"
         /></rollback></changeSet>
