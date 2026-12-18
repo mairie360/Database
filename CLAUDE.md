@@ -610,7 +610,9 @@ What each former schema version did, in order:
 52. **`mair-1477-01`–`02`** (`releases/v4.2.0/08`–`09`) — `01` replaces the partial `idx_user_backup_codes_user_id`
    (unused codes only) by a full index on `user_id`: the administration list reads the used codes too. `02`
    sets `jit = off` on the database: compiling cost more than the short queries of the APIs. A dump restored without
-   its database settings loses it. Rollback per changeset. Test `tests/74_mair_1477_backup_code_index_jit_test.sql`.
+   its database settings loses it. Rollback per changeset. Test `tests/74_mair_1477_backup_code_index_jit_test.sql`. `03`
+   (`releases/v4.2.0/12`) resets that setting: the business API already turns JIT off on its sessions and tests that
+   the database does not.
 
 53. **`mair-1427-01`** (`releases/v4.2.0/10`) — retention of `session_security_alerts` (1 year, address and device of a
    suspicious session) and `messaging_moderation_log` (3 years, snapshot of a deleted message) (MAIR-1427, audit
@@ -618,7 +620,7 @@ What each former schema version did, in order:
    `fn_compliance_scan()` (`created_at`, `performed_at`). Data only; the periods stay the instance's (Deploiment
    `compliance/<org>/retention.yaml` must list them). Test `tests/75_mair_1427_alerts_moderation_log_retention_test.sql`.
 
-54. **`mair-1393-01`** (`releases/v4.2.0/11`) — centralized notifications (MAIR-1393, epic MAIR-1392): `notifications`
+54. **`mair-1393-01`** (`releases/v4.2.0/13`) — centralized notifications (MAIR-1393, epic MAIR-1392): `notifications`
    (`id` BIGINT identity, `recipient_id` → `users` `ON DELETE CASCADE`, `type` among `mention`, `task_assigned`,
    `event_invited`, `training_reminder`, `login_alert`, `actor_id` → `users` `ON DELETE SET NULL` (never the recipient,
    `chk_notifications_not_self`), `target` JSONB object with a string `kind` plus the ids of the object and its containers
@@ -631,7 +633,7 @@ What each former schema version did, in order:
    deletes the read rows and every row past 90 days (`mairie360_api` runs it, and `fn_apply_retention_policies()` too, as a
    `notifications` row of its result); `anonymize_user()` deletes the notifications of the erased agent and clears its
    `actor_id` elsewhere; the compliance scan and purge check both columns and the 90 days. Test
-   `tests/76_mair_1393_notifications_test.sql`.
+   `tests/77_mair_1393_notifications_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is

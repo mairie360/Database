@@ -130,6 +130,7 @@ tables:
       user_id: {category: identifier, erasure: delete, visibility: self}
       course_id: {category: activity, erasure: delete, visibility: self}
       rating: {category: activity, erasure: delete, visibility: self, note: "only the average is shown to other agents"}
+      comment: {category: content, erasure: delete, visibility: directory, note: "written review (MAIR-1433), free text that may name people; shown to the participants of the formation with the first and last name of its author"}
       created_at: {category: activity, erasure: delete, visibility: self}
       updated_at: {category: activity, erasure: delete, visibility: self}
 
@@ -560,9 +561,11 @@ redis:
   "mairie360-api:rate_limit:{budget}:{key_sha256}": {personal: true, category: connection, max_ttl_seconds: 3600, note: "request counter of a rate-limit window, per address or account (hashed); TTL = the longest window"}
   "mairie360-api:2fa_attempts/{token}": {personal: false, max_ttl_seconds: 300, note: "wrong second-factor codes of a pending sign-in, counter only"}
   "mairie360-api:2fa_setup_attempts/{token}": {personal: false, max_ttl_seconds: 300, note: "wrong codes of a pending second-factor enrolment, counter only"}
+  "mairie360-api:presence:{user_id}": {personal: true, category: connection, max_ttl_seconds: 45, note: "the agent holds a messaging WebSocket (MAIR-1483): shown online to the contacts of their direct chats; the key holds no other data"}
   # Same keys on the test stacks, which have no Redis ACL and send them without the role prefix.
   "{email}/forgot_password_token": {personal: true, category: credentials, max_ttl_seconds: 1800, note: "test stacks without Redis ACL (no role prefix)"}
   "{token}/forgot_password_email": {personal: true, category: contact, max_ttl_seconds: 604800, note: "test stacks without Redis ACL (no role prefix)"}
+  "presence:{user_id}": {personal: true, category: connection, max_ttl_seconds: 45, note: "test stacks without Redis ACL (no role prefix)"}
   "{user_id}/first_connection_token": {personal: true, category: credentials, max_ttl_seconds: 86400, note: "test stacks without Redis ACL (no role prefix)"}
   "{token}/first_connection_id": {personal: true, category: identifier, max_ttl_seconds: 86400, note: "test stacks without Redis ACL (no role prefix)"}
   "{token}/email_change_request": {personal: true, category: contact, max_ttl_seconds: 3600, note: "test stacks without Redis ACL (no role prefix)"}
