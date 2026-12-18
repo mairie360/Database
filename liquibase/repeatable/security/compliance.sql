@@ -85,6 +85,29 @@ BEGIN
             RETURN NEXT;
         END IF;
     END LOOP;
+    -- Notifications (MAIR-1393): kept under their recipient_id, cleared under their actor_id.
+    IF to_regclass('public.notifications') IS NOT NULL THEN
+        SELECT count(*) INTO v_count FROM notifications n JOIN users u ON u.id = n.recipient_id
+        WHERE u.email = format('anonymized-%s@anonymized.invalid', u.id);
+        IF v_count > 0 THEN
+            kind := 'erased_user_data'; location := 'notifications.recipient_id'; rows := v_count;
+            detail := 'rows still attached to an anonymized account';
+            RETURN NEXT;
+        END IF;
+        SELECT count(*) INTO v_count FROM notifications n JOIN users u ON u.id = n.actor_id
+        WHERE u.email = format('anonymized-%s@anonymized.invalid', u.id);
+        IF v_count > 0 THEN
+            kind := 'erased_user_data'; location := 'notifications.actor_id'; rows := v_count;
+            detail := 'reference to an anonymized account left on a notification';
+            RETURN NEXT;
+        END IF;
+        SELECT count(*) INTO v_count FROM notifications WHERE created_at < now() - interval '90 days';
+        IF v_count > 0 THEN
+            kind := 'retention_overdue'; location := 'notifications'; rows := v_count;
+            detail := 'older than 90 days';
+            RETURN NEXT;
+        END IF;
+    END IF;
     SELECT count(*) INTO v_count
     FROM users u
     WHERE u.email = format('anonymized-%s@anonymized.invalid', u.id)
@@ -184,6 +207,22 @@ BEGIN
             RETURN NEXT;
         END IF;
     END LOOP;
+    IF to_regclass('public.notifications') IS NOT NULL THEN
+        DELETE FROM notifications n USING users u
+        WHERE u.id = n.recipient_id AND u.email = format('anonymized-%s@anonymized.invalid', u.id);
+        GET DIAGNOSTICS v_count = ROW_COUNT;
+        IF v_count > 0 THEN
+            location := 'notifications.recipient_id'; rows := v_count;
+            RETURN NEXT;
+        END IF;
+        UPDATE notifications n SET actor_id = NULL FROM users u
+        WHERE u.id = n.actor_id AND u.email = format('anonymized-%s@anonymized.invalid', u.id);
+        GET DIAGNOSTICS v_count = ROW_COUNT;
+        IF v_count > 0 THEN
+            location := 'notifications.actor_id'; rows := v_count;
+            RETURN NEXT;
+        END IF;
+    END IF;
 
     v_count := 0;
     FOR v_user IN

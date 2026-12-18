@@ -214,7 +214,7 @@ FROM unnest(ARRAY[
     'message_mentions', 'message_business_links', 'message_reactions', 'message_group_mentions',
     'message_attachments',
     'courses', 'course_modules', 'course_attachments', 'course_ratings', 'user_courses', 'user_modules',
-    'user_content_progress', 'course_reminders', 'elearning_settings']) AS t
+    'user_content_progress', 'course_reminders', 'elearning_settings', 'notifications']) AS t
 UNION ALL
 SELECT 'mairie360_api', 'INSERT', t, '*'
 FROM unnest(ARRAY[
@@ -230,7 +230,7 @@ FROM unnest(ARRAY[
     'message_attachments',
     'messaging_moderation_log',
     'courses', 'course_modules', 'course_attachments', 'course_ratings', 'user_courses', 'user_modules',
-    'user_content_progress', 'course_reminders']) AS t
+    'user_content_progress', 'course_reminders', 'notifications']) AS t
 UNION ALL
 SELECT 'mairie360_api', 'UPDATE', t, '*'
 FROM unnest(ARRAY[
@@ -243,7 +243,7 @@ FROM unnest(ARRAY[
     'conversations', 'conversation_members', 'messages', 'unread_counters', 'conversation_read_cursors',
     'message_mentions', 'message_business_links', 'message_attachments',
     'courses', 'course_modules', 'course_attachments', 'course_ratings', 'user_courses', 'user_modules',
-    'user_content_progress', 'elearning_settings']) AS t
+    'user_content_progress', 'elearning_settings', 'notifications']) AS t
 UNION ALL
 SELECT 'mairie360_api', 'UPDATE', 'sessions', 'revoked_at'
 UNION ALL
@@ -262,7 +262,7 @@ FROM unnest(ARRAY[
     'message_mentions', 'message_business_links', 'message_reactions', 'message_group_mentions',
     'message_attachments',
     'courses', 'course_modules', 'course_attachments', 'course_ratings', 'user_courses', 'user_modules',
-    'user_content_progress']) AS t;
+    'user_content_progress', 'notifications']) AS t;
 
 -- The matrix, one row per column a statement of the probe names.
 CREATE TEMP TABLE expected AS
@@ -390,7 +390,8 @@ FROM (VALUES
                                'report_suspicious_session_use(uuid,integer,text,inet,text)',
                                'anonymize_user(integer)', 'export_user_data(integer)',
                                'fn_erasure_refusal(integer)',
-                               'project_visible_to_user(integer,integer)'])
+                               'project_visible_to_user(integer,integer)',
+                               'fn_purge_notifications()'])
 ) AS r(n, role, functions)
 ORDER BY r.n;
 

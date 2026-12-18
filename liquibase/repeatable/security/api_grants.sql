@@ -351,6 +351,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON courses, course_modules, course_attachme
 GRANT SELECT, INSERT ON course_reminders TO mairie360_api;
 GRANT SELECT, UPDATE ON elearning_settings TO mairie360_api;
 
+-- Notifications (MAIR-1393): written in the transaction of the action that causes them, listed,
+-- consumed (deleted), their e-mail delivery tracked; the purge of the read and old ones.
+GRANT SELECT, INSERT, UPDATE, DELETE ON notifications TO mairie360_api;
+GRANT EXECUTE ON FUNCTION fn_purge_notifications() TO mairie360_api;
+
 -- ---------------------------------------------------------------------------
 -- Sequences: USAGE on the SERIAL / identity sequences of every table a role
 -- can INSERT into.

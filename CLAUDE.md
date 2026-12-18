@@ -141,7 +141,7 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
   messages in the object storage of the API, pending until a message of the same conversation names them; pending rows
   of an erased user are deleted by `anonymize_user()`), MAIR-1337 (trigram index of the course description), MAIR-1314
   (`refused` state of `erasure_steps`), MAIR-1316 (`connection_logs` deleted past its period), MAIR-1317
-  (`users_audit_log` deleted past its period), MAIR-1415 (`password_history`).
+  (`users_audit_log` deleted past its period), MAIR-1415 (`password_history`), MAIR-1477 (backup code index, JIT off), MAIR-1427 (retention of the alerts and the moderation log), MAIR-1393 (`notifications`).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -619,6 +619,21 @@ What each former schema version did, in order:
    METIER-009): two `retention_policies` rows with `DELETE`, applied by `fn_apply_retention_policies()` and read by
    `fn_compliance_scan()` (`created_at`, `performed_at`). Data only; the periods stay the instance's (Deploiment
    `compliance/<org>/retention.yaml` must list them). Test `tests/75_mair_1427_alerts_moderation_log_retention_test.sql`.
+
+54. **`mair-1393-01`** (`releases/v4.2.0/13`) — centralized notifications (MAIR-1393, epic MAIR-1392): `notifications`
+   (`id` BIGINT identity, `recipient_id` → `users` `ON DELETE CASCADE`, `type` among `mention`, `task_assigned`,
+   `event_invited`, `training_reminder`, `login_alert`, `actor_id` → `users` `ON DELETE SET NULL` (never the recipient,
+   `chk_notifications_not_self`), `target` JSONB object with a string `kind` plus the ids of the object and its containers
+   and a title, never a body, `created_at`, `read_at`, `email_status` `none` / `pending` / `sent` / `failed` with
+   `email_attempts`, `email_last_attempt_at`, `email_sent_at`). Indexes: the list `(recipient_id, created_at DESC, id DESC)`,
+   the unread ones, the mailer's queue, and `uq_notifications_login_alert` (one notification per sign-in alert, whichever
+   API instance writes it). The business API writes the row in the transaction of the action (`notification::emit`, no
+   trigger) and consumes a notification by deleting it. `user_notification_settings` gains `email_frequency`
+   (`immediate`, `hourly`, `daily`, NULL = immediate) and `training`. `repeatable/notifications/fn_purge_notifications.sql`
+   deletes the read rows and every row past 90 days (`mairie360_api` runs it, and `fn_apply_retention_policies()` too, as a
+   `notifications` row of its result); `anonymize_user()` deletes the notifications of the erased agent and clears its
+   `actor_id` elsewhere; the compliance scan and purge check both columns and the 90 days. Test
+   `tests/77_mair_1393_notifications_test.sql`.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is

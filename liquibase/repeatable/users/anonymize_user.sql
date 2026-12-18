@@ -110,6 +110,9 @@ BEGIN
     DELETE FROM group_members WHERE user_id = p_user_id;
     DELETE FROM message_mentions WHERE user_id = p_user_id;
     DELETE FROM message_reactions WHERE user_id = p_user_id;
+    -- Notifications: those of the user go, the ones the user caused lose their author.
+    DELETE FROM notifications WHERE recipient_id = p_user_id;
+    UPDATE notifications SET actor_id = NULL WHERE actor_id = p_user_id;
     -- Files the user uploaded but never sent: nobody else ever saw them.
     -- Their keys are returned: once the rows are gone nothing else names the objects.
     WITH gone AS (
