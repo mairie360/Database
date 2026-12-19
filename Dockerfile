@@ -11,7 +11,7 @@ RUN set -eux; \
 	cd /src; \
 	go build -trimpath -ldflags '-d -w' -o /gosu .
 
-FROM postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+FROM postgres:18.7-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
 # Debian fixed these packages (linux-pam, zstd, zlib, util-linux CVE-2026-53613, glibc
 # CVE-2026-136270, shadow-utils CVE-2026-150246: HIGH) after this postgres image was built,
 # and no rebuilt postgres image ships the fixes yet, so Trivy blocks the release. Upgrade only
