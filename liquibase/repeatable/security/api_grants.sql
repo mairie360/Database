@@ -330,6 +330,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON projects, project_members, tasks, task_c
     task_assignees, project_task_statuses, project_templates, project_template_statuses,
     project_milestones, project_comments TO mairie360_api;
 GRANT SELECT ON task_history TO mairie360_api;
+-- The closures and reopenings of a project are written by the API in the transaction of the change
+-- (it knows the author) and never edited.
+GRANT SELECT, INSERT ON project_history TO mairie360_api;
 GRANT SELECT, INSERT, DELETE ON project_groups TO mairie360_api;
 
 -- Calendar.
