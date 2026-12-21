@@ -266,6 +266,12 @@ tables:
   permissions:
     not_personal: [id, resource_id, action, description]
 
+  project_history:
+    personal:
+      changed_by: {category: identifier, erasure: anonymize, visibility: members, note: "agent who closed or reopened the project (MAIR-1501); like project_comments.author_id the row stays pointing to the anonymized account, NULL after a hard delete"}
+      changed_at: {category: activity, erasure: keep, visibility: members, note: "date of the closure or of the reopening"}
+    not_personal: [id, project_id, action, old_status, new_status]
+
   project_members:
     personal:
       project_id: {category: activity, erasure: delete, visibility: members}

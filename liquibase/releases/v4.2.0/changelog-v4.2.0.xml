@@ -153,6 +153,17 @@
             relativeToChangelogFile="true"
         /></rollback></changeSet>
 
+    <!-- Closure and reopening of a project, with their author and date, for the activity feed. -->
+    <changeSet id="mair-1501-01" author="dev"><sqlFile
+            path="14__project_history.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /><rollback><sqlFile
+            path="14__project_history.rollback.sql"
+            splitStatements="false"
+            relativeToChangelogFile="true"
+        /></rollback></changeSet>
+
     <changeSet id="tag-v4.2.0" author="dev"><tagDatabase tag="v4.2.0"/></changeSet>
 
 </databaseChangeLog>

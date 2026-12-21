@@ -141,7 +141,9 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
   messages in the object storage of the API, pending until a message of the same conversation names them; pending rows
   of an erased user are deleted by `anonymize_user()`), MAIR-1337 (trigram index of the course description), MAIR-1314
   (`refused` state of `erasure_steps`), MAIR-1316 (`connection_logs` deleted past its period), MAIR-1317
-  (`users_audit_log` deleted past its period), MAIR-1415 (`password_history`), MAIR-1477 (backup code index, JIT off), MAIR-1427 (retention of the alerts and the moderation log), MAIR-1393 (`notifications`).
+  (`users_audit_log` deleted past its period), MAIR-1415 (`password_history`), MAIR-1477 (backup code index, JIT off), MAIR-1427 (retention of the alerts and the moderation log), MAIR-1393 (`notifications`),
+  MAIR-1501 (`project_history`: closure and reopening of a project with author and date, written by the business API in the
+  transaction of the status change, read by the activity feed; the author is unknown to a trigger on `projects`).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
