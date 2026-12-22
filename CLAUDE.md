@@ -143,7 +143,8 @@ and cut by `promote-prod.yml`, see **Promotion to staging and prod** below.
   (`refused` state of `erasure_steps`), MAIR-1316 (`connection_logs` deleted past its period), MAIR-1317
   (`users_audit_log` deleted past its period), MAIR-1415 (`password_history`), MAIR-1477 (backup code index, JIT off), MAIR-1427 (retention of the alerts and the moderation log), MAIR-1393 (`notifications`),
   MAIR-1501 (`project_history`: closure and reopening of a project with author and date, written by the business API in the
-  transaction of the status change, read by the activity feed; the author is unknown to a trigger on `projects`).
+  transaction of the status change, read by the activity feed; the author is unknown to a trigger on `projects`),
+  MAIR-1467 (identity purged from the older `users_audit_log` rows).
 
 Until MAIR-490 the folders were named after a schema version unrelated to the git
 tags. The regrouped changesets keep their id (`rel-1.X.0-NN`) and their former
@@ -636,6 +637,13 @@ What each former schema version did, in order:
    `notifications` row of its result); `anonymize_user()` deletes the notifications of the erased agent and clears its
    `actor_id` elsewhere; the compliance scan and purge check both columns and the 90 days. Test
    `tests/77_mair_1393_notifications_test.sql`.
+
+55. **`mair-1467-01`** (`releases/v4.2.0/15`) — one-off purge of the identity (`first_name`, `last_name`, `email`,
+   `phone_number`, `phone_country`, `biography`, `job_title`) from `previous_data` / `new_data` of the
+   `users_audit_log` rows written before the trigger left it out (v4.1.1), on the model of `mair-286-01`: same key list
+   as `fn_audit_and_mutate_user()`, guard disabled for that `UPDATE` only, irreversible (no-op rollback), record in
+   `gdpr/purges.md`. Tests `tests/79_mair_1467_audit_log_identity_purge_test.sql` (replays the shipped file) and the
+   upgrade test.
 
 Then **`repeatable/changelog-repeatable.xml`** — every changeset here is
    `runOnChange="true"`, so editing the referenced `.sql` re-applies it. This is

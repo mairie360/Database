@@ -1,7 +1,7 @@
 -- Checks the database produced by run.sh: baseline release + seed.sql, then
 -- HEAD applied on top of it (MAIR-413).
 BEGIN;
-SELECT plan(53);
+SELECT plan(55);
 
 ---
 --- Admin account
@@ -297,6 +297,20 @@ SELECT ok(
     (SELECT count(*) FROM users_audit_log WHERE user_id = 105) > 0
     AND NOT EXISTS (SELECT 1 FROM users_audit_log WHERE coalesce(previous_data::TEXT, '') || coalesce(new_data::TEXT, '') LIKE '%plaintext-legacy%'),
     'the purge kept the audit rows of the legacy account, without its plaintext password'
+);
+
+-- MAIR-1467: the baseline trigger also copied the identity of the accounts; mair-1467-01 removed it.
+SELECT is_empty(
+    $$SELECT audit_id FROM users_audit_log
+       WHERE previous_data ?| ARRAY['first_name', 'last_name', 'email', 'phone_number', 'phone_country', 'biography', 'job_title']
+          OR new_data ?| ARRAY['first_name', 'last_name', 'email', 'phone_number', 'phone_country', 'biography', 'job_title']$$,
+    'users_audit_log holds no identity after the upgrade'
+);
+
+SELECT ok(
+    EXISTS (SELECT 1 FROM users_audit_log WHERE user_id = 100 AND action_type = 'CREATE' AND new_data ? 'status')
+    AND EXISTS (SELECT 1 FROM users_audit_log WHERE user_id = 100 AND action_type = 'UPDATE' AND previous_data ? 'status'),
+    'the purge kept the audit rows of the accounts and their other columns'
 );
 
 -- MAIR-817: an enrolment made by an administrator, then started, gets the date of its first completed module.

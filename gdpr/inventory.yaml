@@ -536,7 +536,7 @@ tables:
       action_type: {category: activity, erasure: keep, visibility: internal}
       action_date: {category: activity, erasure: keep, visibility: internal}
       action_by: {category: identifier, erasure: keep, visibility: internal}
-      previous_data: {category: identity, erasure: anonymize, visibility: internal, note: "copy of the users row without the columns marked audit_log: false (password and photo since MAIR-286, the identity since MAIR-1423); rows written before MAIR-1423 still hold the identity, replaced by a hash at erasure (MAIR-289)"}
+      previous_data: {category: identity, erasure: anonymize, visibility: internal, note: "copy of the users row without the columns marked audit_log: false (password and photo since MAIR-286, the identity since MAIR-1423); the identity of the rows written before was purged by mair-1467-01"}
       new_data: {category: identity, erasure: anonymize, visibility: internal, note: "same as previous_data; an UPDATE adds redacted_changes, the names of the excluded columns that changed, never their values (MAIR-1423)"}
       reason: {category: content, erasure: keep, visibility: internal}
     not_personal: [audit_id]
